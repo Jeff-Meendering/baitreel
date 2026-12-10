@@ -132,19 +132,37 @@ field guide. Each entry has a memorable name, a plain description, what it
 sounds like, why it works, and reviewed advice with a cited source:
 
 ```yaml
-id: gift-card-detour
+id: the-gift-card-detour
 name: The Gift Card Detour
 plain_label: Asks you to pay with gift cards
+description: >
+  The caller sends you to a store to buy gift cards, then asks for the
+  numbers on the back.
 sounds_like:
-  - "Go to the store and buy two gift cards."
-  - "Read me the numbers on the back."
-why_it_works: Gift cards are fast, hard to trace and nearly impossible to refund.
+  - "Go to the store and buy four gift cards."
+  - "Read me the numbers on the back of the card."
+  - "Scratch off the silver strip."
+cues:
+  - 'gift ?cards?'
+  - '(google play|itunes|steam|prepaid|apple|target|walmart|ebay|amazon) cards?'
+  - '(numbers?|code|pin) on the back'
+  - 'scratch (off|the)'
+  - '(nearest|closest) (pharmacy|store|supermarket|walmart|target|cvs|walgreens)'
+why_it_works: >
+  Gift cards work like cash. Once the caller has the numbers the money is
+  gone, and it is very hard to get back.
 counter_move: >
-  Gift cards are for gifts. No real business or government agency
-  will ever ask you to pay with one. Hang up.
-source: https://consumer.ftc.gov/articles/avoiding-and-reporting-gift-card-scams
-kindness_check: Blames the tactic, never the person.
+  Gift cards are for gifts. No real business or government agency will ever
+  tell you to buy one to pay them. Hang up.
+source:
+  title: "FTC: Avoiding and Reporting Gift Card Scams"
+  url: https://consumer.ftc.gov/articles/avoiding-and-reporting-gift-card-scams
+status: draft
 ```
+
+This is the real card, as it is in the repository. Every card is checked
+when it is loaded: it must have a source, its advice must fit on screen, and
+it fails if it uses words that blame the person.
 
 Two things follow from this design.
 

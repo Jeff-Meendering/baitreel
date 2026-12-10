@@ -1,0 +1,77 @@
+name: Field Guide card
+description: Propose a new tactic card, or correct or improve an existing one.
+title: "Field Guide: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The Field Guide is the catalogue of scam tactics Baitreel can name. You do not need to program to help with it, and you do not need to fill in every box.
+
+        If you would like to write the card yourself, the step-by-step guide is [docs/adding-a-tactic.md](https://github.com/Jeff-Meendering/baitreel/blob/main/docs/adding-a-tactic.md).
+
+        **Never paste real names, phone numbers or lines from a real call.** Make your examples up.
+
+        Every card stays a draft until a maintainer has checked it against its source.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What would you like to do?
+      options:
+        - Propose a new tactic
+        - Correct a mistake in an existing card
+        - Improve an existing card (wording, examples or cues)
+    validations:
+      required: true
+  - type: input
+    id: card
+    attributes:
+      label: Which card?
+      description: The name of the existing card, or the name you suggest for a new one. A name can be 24 characters at most.
+      placeholder: "For example: The Hush"
+    validations:
+      required: true
+  - type: textarea
+    id: move
+    attributes:
+      label: What does the scammer do?
+      description: Describe one manipulation move, in a sentence or two. For a correction, say what is wrong with the card as it is.
+    validations:
+      required: true
+  - type: textarea
+    id: sounds-like
+    attributes:
+      label: What does it sound like?
+      description: Two or three made-up lines a scammer might say. The scammer's side only, with no names of people.
+      placeholder: |
+        "Do not tell anyone about this call."
+        "If the cashier asks, say it is for your grandchildren."
+  - type: textarea
+    id: counter-move
+    attributes:
+      label: What should a person do instead?
+      description: The advice, in 32 words or fewer. It must come from published advice by a consumer-protection body. Leave this empty if you have not found a source yet.
+  - type: input
+    id: source
+    attributes:
+      label: Where is that advice published?
+      description: A link to the page you read. It must start with https.
+      placeholder: "https://"
+  - type: textarea
+    id: source-words
+    attributes:
+      label: Which words on that page support the advice?
+      description: Quote the sentence or two you relied on. This helps the person who checks the card.
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Anything you were unsure about, or other ways a caller might say it.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: My wording describes what the scammer does. It does not blame the people scammers target.
+          required: true
+        - label: My examples are made up. This issue contains no real names, numbers or lines from a real call.
+          required: true

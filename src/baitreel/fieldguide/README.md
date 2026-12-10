@@ -19,7 +19,7 @@ card, and that needs no programming.
 |---|---|
 | `id` | Lowercase words joined by hyphens. Must match the file name. |
 | `name` | The memorable name on the stamp. 24 characters at most. |
-| `plain_label` | One plain line under the name: what the scammer is doing. |
+| `plain_label` | One plain line under the name: what the scammer is doing. 64 characters at most. |
 | `description` | A sentence or two for the model and for readers of this guide. |
 | `sounds_like` | Example lines. They help the model, and each card is tested against its own examples. |
 | `cues` | Patterns (regular expressions) for the keyword spotter and for highlighting. |
@@ -29,6 +29,8 @@ card, and that needs no programming.
 | `status` | `draft` until a human reviewer has checked the card against its source, then `reviewed`. |
 
 ## Adding or changing a card
+
+New to this? [docs/adding-a-tactic.md](../../../docs/adding-a-tactic.md) walks through every step.
 
 1. Copy an existing file in `tactics/` and edit it.
 2. Base the `counter_move` on advice from a consumer-protection body (for
