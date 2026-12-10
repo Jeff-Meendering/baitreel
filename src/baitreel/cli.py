@@ -2,7 +2,8 @@
 
 baitreel demo                try the whole thing on a scripted demo call
 baitreel cut RECORDING       turn a recording into draft clips, then review them
-baitreel review BAIT_ID      review drafts that are waiting
+baitreel open                review, edit and approve clips in a web page on this computer
+baitreel review BAIT_ID      review drafts that are waiting, in the terminal
 baitreel label BAIT          label a call by hand, blind, for scoring
 baitreel eval                score Baitreel against the labels and write a report
 baitreel guide               list the Field Guide (``--check`` validates it)
@@ -213,6 +214,54 @@ def review_command(
     if not path.exists():
         raise _fail(f"No bait with id {bait_id}. Run `baitreel review` to list them.")
     review.run(workspace.load(path, Bait), pipeline.load_drafts(bait_id), console)
+
+
+@app.command(name="open")
+def open_command(
+    recording: Annotated[
+        Path | None,
+        typer.Argument(help="A recording to cut first. Omit to open the baits you already have."),
+    ] = None,
+    credit: Annotated[
+        str | None, typer.Option(help="Who made the recording, for a new recording.")
+    ] = None,
+    attest: Annotated[
+        str | None, typer.Option(help="Your name, confirming your right to use a new recording.")
+    ] = None,
+    allow: Annotated[
+        list[str] | None,
+        typer.Option(help="A word that is safe to leave in, such as a persona's name. Repeatable."),
+    ] = None,
+    spotter: SpotterOption = "auto",
+    max_clips: MaxClipsOption = 4,
+    port: Annotated[int, typer.Option(help="Port for the page. 0 picks a free one.")] = 0,
+    browser: Annotated[bool, typer.Option(help="Open the page in your web browser.")] = True,
+) -> None:
+    """Open the Cutting Room: review, edit and approve clips in a web page on this computer."""
+    from .web import Server
+
+    if recording is not None:
+        bait = _register(recording, credit, attest)
+        _heading(bait)
+        with _progress() as report:
+            pipeline.run(
+                bait, spotter=spotter, allow=allow or [], max_clips=max_clips, report=report
+            )
+    elif not any((workspace.home() / "baits").glob("*/bait.json")):
+        raise _fail("No baits yet. Try: baitreel demo   or   baitreel open RECORDING")
+
+    try:
+        server = Server(port=port)
+    except OSError as error:
+        raise _fail(f"Could not start the page on port {port}: {error}") from error
+    console.print(
+        f"\nThe Cutting Room is at [bold]{server.url}[/]\n"
+        "[dim]It runs only on this computer. Quit from the page, or press Ctrl+C here.[/]"
+    )
+    if browser and sys.stdin.isatty():  # no keyboard, no person: do not pop a window open
+        webbrowser.open(server.url)
+    server.serve()
+    console.print("Closed. Everything you kept is in your exports folder.")
 
 
 def _find_bait(target: str) -> Bait | None:

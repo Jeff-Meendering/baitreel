@@ -18,6 +18,8 @@ dependencies = [
     # The small English model spaCy uses to find people's names. Installed
     # from the official release so setup stays one command.
     "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
 ]
 
 [project.scripts]
