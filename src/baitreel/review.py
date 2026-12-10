@@ -1,6 +1,6 @@
 """Review: a person plays each draft clip and decides whether to keep it.
 
-This is the only path to a publish kit, and it has two deliberate limits:
+This is one of the two paths to a publish kit, and it has three deliberate limits:
 
 - It needs a person at a keyboard. There is no flag that approves clips
   automatically, and it refuses to run when input is piped in.

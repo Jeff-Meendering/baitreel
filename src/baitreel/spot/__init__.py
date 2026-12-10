@@ -9,8 +9,10 @@ Two spotters ship today:
   measures the model against.
 
 To add another spotter, write a module with a ``spot(lines, guide)`` function
-and a ``version`` fingerprint, and add it to ``run`` below. Whatever a model
-returns goes through ``validate`` before it becomes a flag.
+and a function that fingerprints its rules or prompt (``keywords.version``,
+``local.prompt_version``), add it to ``run`` below, and add its name to
+``Run.spotter`` in ``models.py``. Whatever a model returns goes through
+``validate`` before it becomes a flag.
 
 Every result is saved as a ``Run`` in the bait's ``runs/`` folder, labeled
 with the spotter, its version and the lines it read. Runs are reused when

@@ -22,6 +22,12 @@ def redact(text: str, **options) -> str:
         ("it says 4 7 1 9 2 0 on my phone", "it says [number] on my phone"),
         ("my card ends in 4421 okay", "my card ends in [number] okay"),
         ("oh four seven one nine is the code", "[number] is the code"),
+        (
+            "my number is fifty five fifty five zero one forty two okay",
+            "my number is [number] okay",
+        ),
+        ("the card ends in forty four twenty one", "the card ends in [number]"),
+        ("it is account nineteen eighty four seventy two", "it is account [number]"),
         ("the code is X 7 K 4 9 Q", "the code is [number]"),
         ("that is spelled S M I T H", "that is spelled [spelled]"),
         ("it is E-D-N-A", "it is [spelled]"),
@@ -46,6 +52,11 @@ def test_personal_details_are_masked(text, expected):
         "call back before 5:30 today",
         "you have 10 minutes to decide",
         "press one to speak to an agent",
+        "you have twenty four hours to respond",
+        "call back before ten fifteen tomorrow",
+        "send fifty five dollars today",
+        "it has been there since nineteen eighty four",
+        "buy twenty of them at fifty each",
         "I have a cat and I like it",
         "your refund is due by March 3rd",
     ],
@@ -164,3 +175,14 @@ def test_a_hand_made_redaction_for_words_that_no_longer_exist_is_ignored():
     stale = manual(call.segments[0], 4, 4, "name")
     shorter = make_transcript("My grandson", "Call me back")
     assert apply_edits([], RedactionEdits(added=[stale]), shorter.segments) == []
+
+
+def test_a_name_that_is_also_an_ordinary_word_is_still_a_name():
+    """Field Guide cards say "you will" and "you may". People are called Will and May."""
+    from baitreel.redact import ALSO_NAMES, _domain_words
+
+    assert redact("hello my name is Will Parker") == "hello my name is [name]"
+    assert redact("am I speaking with Mrs. May today") == ("am I speaking with Mrs. [name] today")
+    assert not (_domain_words() & ALSO_NAMES)
+    # Words that only describe scams are still never names.
+    assert redact("this is Gift Card support") == "this is Gift Card support"

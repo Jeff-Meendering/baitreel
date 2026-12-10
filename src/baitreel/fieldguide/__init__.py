@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ValidationError, field_validator
 
 TACTICS_DIR = Path(__file__).parent / "tactics"
 
@@ -94,7 +94,21 @@ def load_guide(folder: Path | None = None) -> dict[str, Tactic]:
     guide: dict[str, Tactic] = {}
     errors: list[str] = []
     for path in sorted(folder.glob("*.yaml")):
-        tactic = Tactic.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+        try:
+            tactic = Tactic.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+        except yaml.YAMLError as error:
+            where = getattr(error, "problem_mark", None)
+            line = f", line {where.line + 1}" if where is not None else ""
+            errors.append(
+                f"{path.name}{line}: this is not valid YAML. Check the indentation, and put "
+                "quotes around any text that contains a colon."
+            )
+            continue
+        except ValidationError as error:
+            for issue in error.errors():
+                field = ".".join(str(part) for part in issue["loc"]) or "the card"
+                errors.append(f"{path.name}: {field}: {issue['msg'].lower()}")
+            continue
         errors += [f"{path.name}: {problem}" for problem in problems(tactic, path.name)]
         guide[tactic.id] = tactic
     if errors:

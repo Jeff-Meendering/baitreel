@@ -24,6 +24,7 @@ from .models import (
     Draft,
     Flag,
     LeakReport,
+    Preset,
     Redaction,
     RedactionEdits,
     Speaker,
@@ -109,9 +110,12 @@ def run(
     allow: list[str] | None = None,
     max_clips: int = 4,
     speaker_labels: bool = True,
+    preset: Preset | None = None,
     fresh: bool = False,
     report: Report = _quiet,
 ) -> Result:
+    """Run every stage for one bait. ``preset=None`` leaves each clip's preset as it is
+    (standard for new ones); naming a preset applies it to every clip still waiting."""
     folder = workspace.bait_dir(bait.id)
     recording = Path(bait.source_path)
     cards = guide()
@@ -140,6 +144,8 @@ def run(
     # 4. Draft clips for the most teachable flags.
     chosen = drafting.choose(flags, max_clips)
     speakers = _speakers(folder, lines, chosen, spotter, fresh, report, speaker_labels)
+    # A clip keeps the text size it already has, unless this run names one.
+    sizes = {} if fresh else {old.spec.id: old.spec.preset for old in load_drafts(bait.id)}
     drafts: list[Draft] = []
     for n, flag in enumerate(chosen):
         avoid = frozenset(
@@ -151,8 +157,16 @@ def run(
         try:
             drafts.append(
                 drafting.build(
-                    bait, transcript, redactions, flag, cards[flag.tactic], n + 1, speakers, avoid
-                )
+                    bait,
+                    transcript,
+                    redactions,
+                    flag,
+                    cards[flag.tactic],
+                    n + 1,
+                    speakers,
+                    avoid,
+                    preset or sizes.get(f"{n + 1:02d}-{flag.tactic}", "standard"),
+                )  # fmt: skip
             )
         except drafting.WindowError as error:
             report("Drafting", 1.0, f"skipped one flag: {error}")
@@ -167,7 +181,7 @@ def run(
         if card is None:
             continue
         try:
-            mine = drafting.rebuild(old, bait, transcript, redactions, card)
+            mine = drafting.rebuild(old, bait, transcript, redactions, card, preset=preset)
         except drafting.WindowError:
             continue  # the transcript changed under it; fall back to Baitreel's own draft
         mine.status = old.status
@@ -176,6 +190,35 @@ def run(
         else:
             wanted[old.spec.id] = len(drafts)
             drafts.append(mine)
+
+    # A keeper is a clip a person approved. It stays exactly as it is, whether
+    # or not this run drafted the same clip again, unless it would now play a
+    # detail that has since been redacted. Then it is taken back: its publish
+    # kit is removed and it is rebuilt, rendered and checked like a new draft.
+    for old in load_drafts(bait.id):
+        if old.status != "keeper":
+            continue
+        if not drafting.covers_more(drafting.in_window(old, redactions), old.redactions):
+            if old.spec.id in wanted:
+                drafts[wanted[old.spec.id]] = old
+            continue
+        shutil.rmtree(workspace.export_dir(bait.id, old.spec.id), ignore_errors=True)
+        report("Keepers", 1.0, f"{old.spec.id} taken back: it needs a new redaction")
+        card = cards.get(old.spec.tactic.id)
+        try:
+            if card is None:
+                raise drafting.WindowError("its card is gone")
+            again = drafting.rebuild(old, bait, transcript, redactions, card, limits=False)
+        except drafting.WindowError:
+            if old.spec.id not in wanted:  # nothing to put in its place: out of the queue
+                old.status, old.stage = "throwback", ""
+                workspace.save(workspace.catch_dir(bait.id, old.spec.id) / "draft.json", old)
+            continue
+        if old.spec.id in wanted:
+            drafts[wanted[old.spec.id]] = again
+        else:
+            wanted[old.spec.id] = len(drafts)
+            drafts.append(again)
 
     # Clear out drafts from an earlier run that this run did not choose again.
     # Keepers stay: a person approved those.
@@ -195,6 +238,14 @@ def run(
                     if not fresh and _same_picture(before, item):
                         drafts[n] = before  # keeps its keeper or throwback status
                         report(label, 1.0, "unchanged")
+                        continue
+                    if before.status == "throwback":
+                        # A person threw this one back. It is brought up to date
+                        # but stays out of the queue, and is only rendered if
+                        # they put it back.
+                        item.status, item.stage = "throwback", ""
+                        workspace.save(saved, item)
+                        report(label, 1.0, "thrown back")
                         continue
                     if before.status == "keeper":
                         mine = drafting.in_window(before, redactions)

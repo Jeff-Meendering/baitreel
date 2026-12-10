@@ -1,0 +1,77 @@
+name: Bug report
+description: Something crashed, failed, or did not do what the documentation says.
+title: "Bug: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time to report this.
+
+        **Issues are public. Never paste real names, phone numbers, addresses, transcript lines or recordings.** If the problem only shows up with certain words, describe them or write a made-up sentence with the same shape.
+
+        If Baitreel flagged the wrong thing or missed a personal detail, please use the "Wrong flag or missed redaction" form instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Say what you saw. A sentence or two is enough.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone else see the problem?
+      description: List the commands you ran or the buttons you pressed, in order. Leave out the names of your own recordings.
+      placeholder: |
+        1. uv run baitreel demo
+        2. uv run baitreel open
+        3. Clicked the first flag on the timeline
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - Setting up (uv sync, playwright install, doctor)
+        - baitreel demo
+        - baitreel cut
+        - baitreel open (the Cutting Room)
+        - baitreel review
+        - baitreel label
+        - baitreel eval
+        - baitreel guide
+        - Somewhere else
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: The error message, if there was one
+      description: Copy the text. Read it before you paste it, and remove anything personal, such as words from a call or a folder named after you.
+      render: text
+  - type: textarea
+    id: doctor
+    attributes:
+      label: What does `uv run baitreel doctor` print?
+      description: It lists what is installed and ends with the Baitreel version. It also shows folder paths on your computer. Remove them if you prefer.
+      render: text
+  - type: input
+    id: system
+    attributes:
+      label: Your computer
+      description: The operating system and its version.
+      placeholder: "For example: macOS 15 on a MacBook Air, or Ubuntu 24.04"
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you send
+      options:
+        - label: This report contains no real names, numbers, addresses, transcript lines or recordings.
+          required: true

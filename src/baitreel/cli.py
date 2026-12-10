@@ -47,6 +47,18 @@ SpotterOption = Annotated[
     typer.Option(help="How to spot tactics: auto, local (a model on this computer) or keywords."),
 ]
 MaxClipsOption = Annotated[int, typer.Option(help="The most clips to draft from one recording.")]
+LargePrintOption = Annotated[
+    bool | None,
+    typer.Option(
+        "--large-print/--standard-print",
+        help="Bigger text, fewer words at a time and a slower pace, for older viewers. "
+        "Applies to every clip still waiting. Default: leave each clip as it is.",
+    ),
+]
+
+
+def _preset(large_print: bool | None) -> str | None:
+    return None if large_print is None else ("large-print" if large_print else "standard")
 
 
 def _fail(message: str) -> typer.Exit:
@@ -128,13 +140,15 @@ def cut(
         bool,
         typer.Option(help="Tag caption lines as SCAMMER or SCAMBAITER. Needs the local model."),
     ] = True,
+    large_print: LargePrintOption = None,
     fresh: Annotated[bool, typer.Option(help="Ignore saved work and start over.")] = False,
 ) -> None:
     """Turn a recording into draft clips, then review them."""
     bait = _register(recording, credit, attest)
     _cut(
         bait, spotter=spotter, speech_model=speech_model, allow=allow or [],
-        max_clips=max_clips, speaker_labels=speaker_labels, fresh=fresh,
+        max_clips=max_clips, speaker_labels=speaker_labels, preset=_preset(large_print),
+        fresh=fresh,
     )  # fmt: skip
 
 
@@ -166,6 +180,7 @@ def _register(recording: Path, credit: str | None, attest: str | None) -> Bait:
 def demo_command(
     spotter: SpotterOption = "auto",
     max_clips: MaxClipsOption = 4,
+    large_print: LargePrintOption = None,
     fresh: Annotated[bool, typer.Option(help="Ignore saved work and start over.")] = False,
 ) -> None:
     """Try Baitreel on a scripted demo call. No real recording needed."""
@@ -184,7 +199,10 @@ def demo_command(
         "[dim]This call is scripted and the voices are synthetic. Clips made from it are "
         "labeled as a demo.[/]"
     )
-    _cut(bait, spotter=spotter, allow=demo.ALLOW, max_clips=max_clips, fresh=fresh)
+    _cut(
+        bait, spotter=spotter, allow=demo.ALLOW, max_clips=max_clips,
+        preset=_preset(large_print), fresh=fresh,
+    )  # fmt: skip
 
 
 @app.command(name="review")
@@ -200,6 +218,8 @@ def review_command(
             console.print("No baits yet. Try: baitreel demo")
             return
         table = Table("Bait id", "Title", "Drafts", "Keepers", "Thrown back")
+        table.columns[0].no_wrap = True  # the id is for copying: never shorten it
+        table.columns[0].overflow = "fold"
         for path in baits:
             bait = workspace.load(path, Bait)
             statuses = [d.status for d in pipeline.load_drafts(bait.id)]
@@ -234,6 +254,7 @@ def open_command(
     ] = None,
     spotter: SpotterOption = "auto",
     max_clips: MaxClipsOption = 4,
+    large_print: LargePrintOption = None,
     port: Annotated[int, typer.Option(help="Port for the page. 0 picks a free one.")] = 0,
     browser: Annotated[bool, typer.Option(help="Open the page in your web browser.")] = True,
 ) -> None:
@@ -245,8 +266,15 @@ def open_command(
         _heading(bait)
         with _progress() as report:
             pipeline.run(
-                bait, spotter=spotter, allow=allow or [], max_clips=max_clips, report=report
-            )
+                bait, spotter=spotter, allow=allow or [], max_clips=max_clips,
+                preset=_preset(large_print), report=report,
+            )  # fmt: skip
+    elif large_print is not None:
+        raise _fail(
+            "--large-print and --standard-print apply when a recording is cut, so give one: "
+            "baitreel open RECORDING --large-print\nTo change a clip you already have, use "
+            '"Change the text size" in the Cutting Room.'
+        )
     elif not any((workspace.home() / "baits").glob("*/bait.json")):
         raise _fail("No baits yet. Try: baitreel demo   or   baitreel open RECORDING")
 
@@ -501,6 +529,12 @@ def doctor() -> None:
         ready,
         reason + ("" if ready else " The keyword spotter is used until then."),
         required=False,
+    )
+    page = Path(__file__).parent / "web" / "static" / "app.js"
+    row(
+        "Cutting Room page",
+        page.exists(),
+        "built" if page.exists() else "Missing. Run: cd frontend && npm ci && npm run build",
     )
     voice = shutil.which("say") or shutil.which("espeak-ng")
     row("Demo voices", bool(voice), voice or "Needed only for `baitreel demo`", required=False)

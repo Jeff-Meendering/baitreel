@@ -4,8 +4,10 @@ This is the build plan for the vision in [VISION.md](VISION.md). It covers the
 path to **v0.1.0**, the first demo-ready release, and sketches what comes
 after.
 
-Dates assume a class demo around **November 26, 2026**. They are targets, not
-promises, and each milestone waits for the previous pull request to be merged.
+Dates assumed a class demo around **November 26, 2026**. They were targets,
+not promises, and they slipped: Milestones 0 and 1 were built on November 16,
+and Milestones 2 to 4 were finished on December 10. Each milestone waited for
+the previous pull request to be merged.
 
 ## How we work
 
@@ -22,13 +24,32 @@ promises, and each milestone waits for the previous pull request to be merged.
 
 ## At a glance
 
-| # | Milestone | Target | What you can try when it lands |
-|---|---|---|---|
-| 0 | Direction | Nov 17 | Read and challenge `VISION.md` and this roadmap |
-| 1 | First Catch | Nov 19 | One command turns a recording into finished, redacted, credited clips |
-| 2 | Second Opinion | Nov 21 | Label a call blind and get agreement scores against the tool |
-| 3 | Cutting Room | Nov 24 | Review, edit and approve clips in a local web app |
-| 4 | Polish and v0.1.0 | Nov 26 | A documented, tagged release ready to demo |
+| # | Milestone | Target | Merged | What you can try |
+|---|---|---|---|---|
+| 0 | Direction | Nov 17 | Nov 16 | Read and challenge `VISION.md` and this roadmap |
+| 1 | First Catch | Nov 19 | Nov 16 | One command turns a recording into finished, redacted, credited clips |
+| 2 | Second Opinion | Nov 21 | Dec 10 | Label a call blind and get agreement scores against the tool |
+| 3 | Cutting Room | Nov 24 | Dec 10 | Review, edit and approve clips in a local web app |
+| 4 | Polish and v0.1.0 | Nov 26 | Dec 10 | A documented release ready to demo |
+
+### What is built, and what is still open
+
+All five milestones are built and merged. Three of their "done when" lines
+need a person, and are still open:
+
+- **Milestone 1** is done when the maintainer has produced clips from a real
+  recording they have the right to use. So far everything has run on the
+  scripted demo call.
+- **Milestone 2** is done when there is a report for at least one real call.
+  [docs/EVALUATION.md](docs/EVALUATION.md) has the demo's numbers and an
+  empty table waiting for a real one.
+- **Milestone 4** is done when a stranger can clone the repository and
+  produce a clip by following the README. Everything up to the Keep button
+  has been rehearsed from a fresh clone. Pressing Keep takes a person, and
+  nobody has done it in the Cutting Room yet.
+
+Also open: every Field Guide card is still `status: draft`, waiting for a
+reviewer to check its advice against its source.
 
 The measurement milestone comes before the web app on purpose. Labeling calls
 by hand takes the maintainer's time, and it can happen in parallel while the
@@ -224,6 +245,23 @@ terminal after launch.
 
 **Done when:** a stranger can clone the repository and produce a clip from the
 synthetic demo call by following the README.
+
+### What changed while building it
+
+- **Large print is a text size, not a different shape of video.** The clip
+  stays 1080 x 1920. Large print makes the words bigger, shows fewer at a
+  time and holds the stamp, the advice and the credit longer. The recording
+  is never slowed down. It is chosen per clip, in the Cutting Room or with
+  `--large-print`, and recorded in the clip's passport.
+- **The evaluation results published are the demo's.** That is the only
+  call there is. [docs/EVALUATION.md](docs/EVALUATION.md) says plainly that
+  it is a smoke test and leaves a table for a real call.
+- **The report gained the usefulness numbers** from VISION section 9: the
+  share of drafts a reviewer kept and how long reviewing took.
+- **Rehearsing from a fresh clone found one bug:** `baitreel review` cut the
+  bait id short in its table, so it could not be copied. Fixed.
+- **Two dependencies were updated**: one flagged by GitHub's security
+  alerts, and one withdrawn by its authors for a memory bug.
 
 ---
 
