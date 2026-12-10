@@ -170,3 +170,24 @@ def test_a_spotter_never_reads_a_word_a_person_bleeped_by_hand(home, bait):
     assert "family" not in saved and "[name]" in saved
     # Scoring still measures the rules alone: the hand-made redaction is not the tool's work.
     assert all(r.source == "rule" for r in call.redactions)
+
+
+def test_usefulness_counts_what_people_kept_and_how_long_it_took(home, bait):
+    from baitreel import publish
+
+    bait, _ = _setup(home, bait)
+    call = evaluate.gather(bait, models=[])
+    nothing = evaluate.evaluate([call])
+    assert nothing.usefulness.decided == 0 and nothing.usefulness.kept_share is None
+    assert "Nobody has kept or thrown back" in report.build(nothing)[0]
+
+    publish.log_decision(bait.id, "01-the-badge", "throwback", 20.0, "web app")
+    publish.log_decision(bait.id, "01-the-badge", "keeper", 40.0, "web app")  # reopened, then kept
+    publish.log_decision(bait.id, "02-the-hush", "throwback", 60.0, "terminal")
+    use = evaluate.evaluate([call]).usefulness
+    assert (use.decided, use.kept, use.thrown_back) == (2, 1, 1)
+    assert use.kept_share == 0.5 and use.median_seconds == 40.0
+    assert use.review_minutes == 2.0  # every decision's time counts, changed or not
+    assert use.review_minutes_per_hour == 60.0  # two minutes of review for a two-minute call
+    page = report.build(evaluate.evaluate([call]))[0]
+    assert "Drafts kept" in page and "50%" in page

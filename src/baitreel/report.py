@@ -392,6 +392,33 @@ def build(evaluation: Evaluation) -> tuple[str, dict[str, str]]:
         )
 
     # Calls.
+    out.append("<h2>Is it useful?</h2>")
+    use = evaluation.usefulness
+    if not use.decided:
+        out.append(
+            "<p>Nobody has kept or thrown back a clip from these calls yet. Once someone "
+            "reviews them, this section shows what share of Baitreel's drafts they kept and "
+            "how long reviewing took.</p>"
+        )
+    else:
+        out.append(
+            '<div class="tiles">'
+            + _tile("Drafts kept", _pct(use.kept_share),
+                    f"{use.kept} kept, {use.thrown_back} thrown back")
+            + _tile("Time per clip", f"{_num(use.median_seconds, 0)} s",
+                    "median, from first play to decision")
+            + _tile("Review time", f"{_num(use.review_minutes_per_hour, 0)} min",
+                    "per hour of recording")
+            + "</div>"
+        )  # fmt: skip
+        out.append(
+            f"<p>{use.decided} clips from {use.calls} call(s), {_num(use.recording_minutes, 1)} "
+            f"minutes of recording, took {_num(use.review_minutes, 1)} minutes to review. "
+            "Time is counted from first playing a clip to deciding on it, so it leaves out "
+            "trimming done before the first play. A kept clip is one a person judged worth "
+            "publishing; it says nothing about whether viewers learn from it.</p>"
+        )
+
     out.append("<h2>The calls</h2>")
     out.append(_table(
         ["Call", "Kind", "Minutes", "Lines", "Labeled by", "Blind", "Flags", "Details",
