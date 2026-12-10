@@ -223,3 +223,18 @@ def test_a_keeper_the_run_did_not_draft_again_is_still_checked_for_new_redaction
     redone = next(d for d in after.drafts if d.spec.id == own.spec.id)
     assert redone.status == "draft" and redone.edited and not kit.exists()
     assert own.spec.id in checked and "ma'am" not in redone.spec.model_dump_json()
+
+
+def test_a_thrown_back_clip_stays_thrown_back_when_its_picture_changes(cut, bait):
+    result, _ = cut()
+    hush = next(d for d in result.drafts if d.spec.tactic.id == "the-hush")
+    path = workspace.catch_dir(bait.id, hush.spec.id) / "draft.json"
+    thrown = workspace.load(path, type(hush))
+    thrown.status = "throwback"
+    workspace.save(path, thrown)
+
+    large, checked = cut(preset="large-print")
+    same = next(d for d in large.drafts if d.spec.id == hush.spec.id)
+    assert same.status == "throwback" and same.spec.preset == "large-print"
+    assert same.stage == "" and hush.spec.id not in checked  # not rendered, not back in the queue
+    assert workspace.load(path, type(hush)).status == "throwback"

@@ -82,7 +82,31 @@
     await document.fonts.ready;
     fitStamp();
     fitCounter();
+    fitCards([...cards, ...replayCards]);
     return true;
+  }
+
+  /**
+   * Shrink any caption card that would run down into the byline, or that
+   * holds a word too wide for the page. Nearly every card already fits and
+   * is left alone; this is for unusually long words and long cards.
+   */
+  function fitCards(list) {
+    const large = $("stage").dataset.preset === "large-print";
+    const smallest = large ? 72 : 56;
+    for (const card of list) {
+      const el = card.el;
+      el.style.fontSize = "";
+      el.classList.add("on"); // a hidden card has no height to measure
+      let size = large ? 110 : 84;
+      const tooLow = () => el.parentElement.offsetTop + el.offsetTop + el.offsetHeight > 1510;
+      const brokenWord = () => card.words.some((word) => word.el.getClientRects().length > 1);
+      while (size > smallest && (tooLow() || brokenWord())) {
+        size -= 4;
+        el.style.fontSize = `${size}px`;
+      }
+      el.classList.remove("on");
+    }
   }
 
   /** In large print, make the advice as big as fits above the part apps cover. */

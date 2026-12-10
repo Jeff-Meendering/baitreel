@@ -143,9 +143,10 @@ header {
 
 .card {
   display: none;
-  font-size: 84px;
+  font-size: 84px; /* the most: stage.js makes a very long card smaller until it fits */
   font-weight: 700;
   line-height: 1.22;
+  overflow-wrap: anywhere; /* as a last resort, a word breaks instead of running off the page */
 }
 
 .card.on {
@@ -347,7 +348,7 @@ footer {
    of the frame that apps cover. Its size is fitted in stage.js. */
 
 #stage[data-preset="large-print"] .card {
-  font-size: 110px;
+  font-size: 110px; /* the most: stage.js makes a long card smaller until it fits */
   line-height: 1.2;
 }
 
@@ -384,8 +385,4 @@ footer {
 
 #stage[data-preset="large-print"] .credit-note {
   font-size: 50px;
-}
-
-#stage[data-preset="large-print"] footer {
-  font-size: 34px;
 }

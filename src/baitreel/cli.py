@@ -269,6 +269,12 @@ def open_command(
                 bait, spotter=spotter, allow=allow or [], max_clips=max_clips,
                 preset=_preset(large_print), report=report,
             )  # fmt: skip
+    elif large_print is not None:
+        raise _fail(
+            "--large-print and --standard-print apply when a recording is cut, so give one: "
+            "baitreel open RECORDING --large-print\nTo change a clip you already have, use "
+            '"Change the text size" in the Cutting Room.'
+        )
     elif not any((workspace.home() / "baits").glob("*/bait.json")):
         raise _fail("No baits yet. Try: baitreel demo   or   baitreel open RECORDING")
 
