@@ -6,7 +6,9 @@ never uploaded anywhere. The first run downloads the speech model once.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
+from functools import lru_cache
 from pathlib import Path
 
 from . import audio
@@ -16,14 +18,22 @@ DEFAULT_MODEL = "small.en"
 RATE = 16_000  # what the speech model expects
 
 
+@lru_cache(maxsize=1)
+def _speech_model(model_name: str):
+    """The speech model, loaded once. The leak check transcribes many short clips in a row."""
+    import ctranslate2
+    from faster_whisper import WhisperModel  # imported late: it is slow to load
+
+    ctranslate2.set_log_level(logging.ERROR)  # it prints a tuning tip on every load otherwise
+    return WhisperModel(model_name, device="auto", compute_type="int8")
+
+
 def transcribe(
     recording: Path,
     model_name: str = DEFAULT_MODEL,
     on_progress: Callable[[float], None] | None = None,
 ) -> Transcript:
-    from faster_whisper import WhisperModel  # imported late: it is slow to load
-
-    model = WhisperModel(model_name, device="auto", compute_type="int8")
+    model = _speech_model(model_name)
     # Decoded by ffmpeg, so any format ffmpeg can read works here.
     samples = audio.decode(recording, rate=RATE)
     pieces, info = model.transcribe(

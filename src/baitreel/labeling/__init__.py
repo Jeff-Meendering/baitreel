@@ -60,11 +60,14 @@ def playable_audio(bait: Bait) -> tuple[Path, str]:
         return source, PLAYABLE[source.suffix.lower()]
     listen = workspace.bait_dir(bait.id) / "listen.m4a"
     if not listen.exists():
+        # Convert beside it and swap, so a half-written file is never served.
+        unfinished = listen.with_name("listen.converting.m4a")
         subprocess.run(
             [audio.require("ffmpeg"), "-y", "-v", "error", "-i", str(source), "-vn", "-ac", "1",
-             "-c:a", "aac", "-b:a", "96k", str(listen)],
+             "-c:a", "aac", "-b:a", "96k", str(unfinished)],
             check=True,
         )  # fmt: skip
+        unfinished.replace(listen)
     return listen, "audio/mp4"
 
 

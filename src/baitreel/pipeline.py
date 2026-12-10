@@ -17,9 +17,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import draft as drafting
-from . import redact, render, spot, workspace
+from . import leakcheck, redact, render, spot, workspace
 from .fieldguide import guide
-from .models import Bait, Draft, Flag, Redaction, Speaker, Transcript
+from .models import (
+    Bait,
+    Draft,
+    Flag,
+    LeakReport,
+    Redaction,
+    RedactionEdits,
+    Speaker,
+    Transcript,
+)
 from .spot import Line, local
 from .transcribe import DEFAULT_MODEL, transcribe
 
@@ -42,6 +51,27 @@ class Result:
     flags: list[Flag]
     spotter: str
     drafts: list[Draft]
+    leaks: dict[str, LeakReport]  # by clip id, for the clips that were checked
+
+
+def load_allow(bait_id: str) -> list[str]:
+    """The words the person chose to leave unredacted when the bait was last cut."""
+    path = workspace.bait_dir(bait_id) / "allow.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+
+
+def load_edits(bait_id: str) -> RedactionEdits:
+    """What a person changed in the Redaction Room, if anything."""
+    path = workspace.bait_dir(bait_id) / "redaction_edits.json"
+    return workspace.load(path, RedactionEdits) if path.exists() else RedactionEdits()
+
+
+def redactions_for(
+    bait_id: str, transcript: Transcript, allow: list[str] | None
+) -> list[Redaction]:
+    """The redactions in force for a bait: the rules' findings, corrected by a person."""
+    found = redact.find_redactions(transcript.segments, allow)
+    return redact.apply_edits(found, load_edits(bait_id), transcript.segments)
 
 
 def lines_for_model(transcript: Transcript, redactions: list[Redaction]) -> list[Line]:
@@ -64,6 +94,9 @@ def transcript_for(
             Path(bait.source_path), speech_model, lambda p: report("Transcribing", p, "")
         )
         workspace.save(path, transcript)
+        # Hand-made redactions point at words by position. A new transcript
+        # has new positions, so they no longer mean anything.
+        (path.parent / "redaction_edits.json").unlink(missing_ok=True)
     report("Transcribing", 1.0, f"{len(transcript.segments)} lines")
     return transcript
 
@@ -88,9 +121,9 @@ def run(
 
     # 2. Redact. Cheap, so always recomputed: the allow list may have changed.
     # The allow list is saved so `baitreel eval` can redo redaction the same way.
-    redactions = redact.find_redactions(transcript.segments, allow)
-    workspace.save(folder / "redactions.json", redactions)
     (folder / "allow.json").write_text(json.dumps(sorted(allow or [])) + "\n")
+    redactions = redactions_for(bait.id, transcript, allow)
+    workspace.save(folder / "redactions.json", redactions)
     report("Redacting", 1.0, f"{len(redactions)} personal details masked")
 
     # 3. Spot flags. The model only ever sees the masked lines.
@@ -107,22 +140,45 @@ def run(
     # 4. Draft clips for the most teachable flags.
     chosen = drafting.choose(flags, max_clips)
     speakers = _speakers(folder, lines, chosen, spotter, fresh, report, speaker_labels)
-    drafts = [
-        drafting.build(
-            bait, transcript, redactions, flag, cards[flag.tactic], n + 1, speakers,
-            avoid=frozenset(
-                line
-                for other in flags
-                if other.tactic != flag.tactic
-                for line in range(other.first_segment, other.last_segment + 1)
-            ),
+    drafts: list[Draft] = []
+    for n, flag in enumerate(chosen):
+        avoid = frozenset(
+            line
+            for other in flags
+            if other.tactic != flag.tactic
+            for line in range(other.first_segment, other.last_segment + 1)
         )
-        for n, flag in enumerate(chosen)
-    ]  # fmt: skip
+        try:
+            drafts.append(
+                drafting.build(
+                    bait, transcript, redactions, flag, cards[flag.tactic], n + 1, speakers, avoid
+                )
+            )
+        except drafting.WindowError as error:
+            report("Drafting", 1.0, f"skipped one flag: {error}")
+
+    # A draft a person edited is theirs: keep their window and card, and only
+    # bring its redactions up to date. Drafts they made by hand stay too.
+    wanted = {item.spec.id: n for n, item in enumerate(drafts)}
+    for old in [] if fresh else load_drafts(bait.id):
+        if not old.edited or old.status == "keeper":
+            continue
+        card = cards.get(old.spec.tactic.id)
+        if card is None:
+            continue
+        try:
+            mine = drafting.rebuild(old, bait, transcript, redactions, card)
+        except drafting.WindowError:
+            continue  # the transcript changed under it; fall back to Baitreel's own draft
+        mine.status = old.status
+        if old.spec.id in wanted:
+            drafts[wanted[old.spec.id]] = mine
+        else:
+            wanted[old.spec.id] = len(drafts)
+            drafts.append(mine)
 
     # Clear out drafts from an earlier run that this run did not choose again.
     # Keepers stay: a person approved those.
-    wanted = {item.spec.id for item in drafts}
     for old in load_drafts(bait.id):
         if old.spec.id not in wanted and old.status != "keeper":
             shutil.rmtree(workspace.catch_dir(bait.id, old.spec.id))
@@ -134,18 +190,44 @@ def run(
                 catch = workspace.catch_dir(bait.id, item.spec.id)
                 label = f"Rendering clip {n + 1} of {len(drafts)}"
                 saved = catch / "draft.json"
-                if saved.exists() and (catch / "clip.mp4").exists() and not fresh:
+                if saved.exists() and (catch / "clip.mp4").exists():
                     before = workspace.load(saved, Draft)
-                    if _same_picture(before, item):
+                    if not fresh and _same_picture(before, item):
                         drafts[n] = before  # keeps its keeper or throwback status
                         report(label, 1.0, "unchanged")
                         continue
+                    if before.status == "keeper":
+                        mine = drafting.in_window(before, redactions)
+                        if not drafting.covers_more(mine, before.redactions):
+                            # A person approved this clip, and nothing new needs
+                            # bleeping in it. It stays exactly as they kept it.
+                            drafts[n] = before
+                            report(label, 1.0, "kept as approved")
+                            continue
+                        # It would now play a detail that has since been
+                        # redacted: take it back, kit and all, and redo it.
+                        shutil.rmtree(
+                            workspace.export_dir(bait.id, item.spec.id), ignore_errors=True
+                        )
+                        report(label, 0.0, "taken back: it needs a new redaction")
                 render.render_draft(
                     renderer, recording, item, catch, lambda p, label=label: report(label, p, "")
                 )
                 workspace.save(saved, item)
                 report(label, 1.0, item.spec.tactic.name)
-    return Result(bait, transcript, redactions, flags, spotter_name, drafts)
+
+    # 6. Leak check: listen to each finished clip again and scan what is heard.
+    leaks: dict[str, LeakReport] = {}
+    waiting = [item for item in drafts if item.status == "draft"]
+    for n, item in enumerate(waiting):
+        report("Leak check", n / len(waiting), f"clip {n + 1} of {len(waiting)}")
+        leaks[item.spec.id] = leakcheck.check(
+            bait.id, item.spec.id, redactions, allow, transcript.model
+        )
+    if waiting:
+        found = sum(1 for leak in leaks.values() if leak.findings)
+        report("Leak check", 1.0, f"{found} clip(s) need a look" if found else "nothing heard")
+    return Result(bait, transcript, redactions, flags, spotter_name, drafts, leaks)
 
 
 def _same_picture(before: Draft, after: Draft) -> bool:
@@ -157,6 +239,12 @@ def _same_picture(before: Draft, after: Draft) -> bool:
         and before.redactions == after.redactions
         and before.stage == render.stage_fingerprint()
     )
+
+
+def is_current(bait_id: str, draft: Draft) -> bool:
+    """Is the clip on disk the one this draft describes, drawn by today's stage page?"""
+    clip = workspace.catch_dir(bait_id, draft.spec.id) / "clip.mp4"
+    return clip.exists() and draft.stage == render.stage_fingerprint()
 
 
 def _speakers(
@@ -195,3 +283,12 @@ def _speakers(
 def load_drafts(bait_id: str) -> list[Draft]:
     folder = workspace.bait_dir(bait_id) / "catches"
     return [workspace.load(p, Draft) for p in sorted(folder.glob("*/draft.json"))]
+
+
+def leak_for(bait_id: str, clip_id: str) -> LeakReport:
+    """The leak report for a rendered clip, checking it now if it has not been checked."""
+    folder = workspace.bait_dir(bait_id)
+    transcript = workspace.load(folder / "transcript.json", Transcript)
+    allow = load_allow(bait_id)
+    redactions = redactions_for(bait_id, transcript, allow)
+    return leakcheck.check(bait_id, clip_id, redactions, allow, transcript.model)

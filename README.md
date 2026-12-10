@@ -14,10 +14,10 @@ the red flag, and tells the viewer what to do instead.
 
 *Frames from the scripted demo call. The voices are synthetic and nothing in it is real.*
 
-> **Status: early.** Milestone 1 works from the command line: one recording
-> in, finished draft clips out, with a person approving each one. Milestone 2
-> measures how good it is: you label a call by hand and Baitreel is scored
-> against you. A web app for reviewing comes later. See [ROADMAP.md](ROADMAP.md) for what is next and
+> **Status: early, and usable.** One command turns a recording into draft
+> clips. You review, trim and approve them in a web page that runs on your
+> own computer. A separate tool measures how good the spotting and redaction
+> are against a person. See [ROADMAP.md](ROADMAP.md) for what is next and
 > [VISION.md](VISION.md) for why this exists.
 
 ## The promises
@@ -26,10 +26,11 @@ These are design constraints, not settings.
 
 - **A human approves everything.** Baitreel suggests, drafts and renders. It
   has no upload feature and holds no account credentials. Approval needs a
-  person at a keyboard who has played the whole clip.
+  person who has played the whole clip, with the sound on.
 - **It protects privacy.** Names, numbers, addresses and codes are bleeped
-  from the audio and masked in the captions. Transcription and tactic
-  spotting both run on your computer. Nothing is uploaded.
+  from the audio and masked in the captions. Every finished clip is listened
+  to again by a leak check before it can be approved. Transcription and
+  tactic spotting both run on your computer. Nothing is uploaded.
 - **It respects creators.** It only works on local files you state you have
   the right to use, and it shows the source credit on every clip.
 - **It is accurate and kind.** Advice comes from the
@@ -71,10 +72,17 @@ uv run baitreel demo
 The demo reads a [scripted call](src/baitreel/demo/edna.yaml) aloud with
 synthetic voices (Edna, her sourdough starter Gerald, and a caller from a
 bank that does not exist), then runs the real pipeline on it. You get up to
-four draft clips and a review prompt. Clips made from the demo are labeled as
-a scripted demo on screen.
+four draft clips. Clips made from the demo are labeled as a scripted demo on
+screen.
 
 The first run downloads a speech model (about 460 MB).
+
+To review the clips, press `q` to leave the terminal prompt and open the
+Cutting Room:
+
+```bash
+uv run baitreel open
+```
 
 ### A better spotter (optional, recommended)
 
@@ -105,7 +113,15 @@ Baitreel asks you to confirm your right to use the recording, then:
    addresses, emails and web addresses.
 3. **Spots flags**: moments where a Field Guide tactic appears.
 4. **Drafts and renders** a clip for the most teachable flags.
-5. **Asks you to review** each clip. You play it, then keep it or throw it back.
+5. **Checks each clip for leaks**: it transcribes the finished video again
+   and looks for anything that sounds like a personal detail.
+6. **Asks you to review** each clip. You play it, then keep it or throw it back.
+
+To do all of that and go straight to the web page for the review:
+
+```bash
+uv run baitreel open path/to/recording.mp3 --credit "Your Channel Name"
+```
 
 Each clip you keep becomes a **publish kit**, a folder containing:
 
@@ -114,7 +130,7 @@ Each clip you keep becomes a **publish kit**, a folder containing:
 | `clip.mp4` | The vertical video, 1080 x 1920 |
 | `caption.txt` | Suggested post text with the credit and the advice source |
 | `credits.txt` | Who made the recording and where the advice comes from |
-| `passport.json` | The approval record: who approved it, when, and what was redacted |
+| `passport.json` | The approval record: who approved it, when, what was redacted, and what the leak check said |
 
 You upload it yourself, wherever you like.
 
@@ -127,14 +143,66 @@ You upload it yourself, wherever you like.
 | `--spotter keywords` | Use the keyword spotter even if a local model is available. |
 | `--no-speaker-labels` | Leave out the SCAMMER and SCAMBAITER tags if the model gets them wrong. |
 | `--speech-model medium.en` | Use a larger, slower, more accurate speech model. |
-| `--fresh` | Ignore saved work and start over. |
+| `--fresh` | Ignore saved work and start over. This discards your trims and hand-made redactions too. Clips you kept stay. |
 
-Other commands: `baitreel review` lists your baits and reopens a review,
+Other commands: `baitreel open` is the Cutting Room (next section),
+`baitreel review` lists your baits and reviews one in the terminal,
 `baitreel guide` prints the Field Guide, and `baitreel label` and
-`baitreel eval` measure how well it works (next section).
+`baitreel eval` measure how well it works.
 
 Working files live in `~/Baitreel` (change it with `BAITREEL_HOME`), well
 away from any Git repository.
+
+## Review in the Cutting Room
+
+```bash
+uv run baitreel open
+```
+
+This opens a page in your browser. It is served by your own computer, to
+your own computer: nothing is uploaded, the page loads nothing from the
+internet, and its address carries a random key so other websites cannot
+reach it. Close it from the page, or press Ctrl+C in the terminal.
+
+**The timeline** shows the whole call, with a flag planted wherever a tactic
+was spotted. Pick any flag to read why it was flagged, listen to that moment,
+or draft a clip from it. You are not limited to the clips Baitreel chose.
+
+**The queue** lists every catch. For each one you can:
+
+- **Play it.** Keep unlocks only after you have played the whole clip at
+  normal speed with the sound on. Dragging to the end does not count. This
+  is on purpose: listening is the last safeguard against a name the speech
+  model misheard.
+- **Trim it.** Click a word to move where the clip starts, where the
+  replayed line starts, or where it ends.
+- **Change the Field Guide card**, if a different tactic fits better. The
+  advice on the clip always comes word for word from a card.
+- **Keep it** (`K`) or **throw it back** (`T`). `Space` plays and pauses,
+  `N` and `P` move through the queue, and `?` lists the shortcuts.
+
+After any change the clip is rendered again (about half a minute), checked
+again, and has to be played again.
+
+**The Redaction Room** lists every personal detail Baitreel bleeped, with
+the original words shown only on your screen. Tick the ones you have
+checked, remove one that is not personal (your scambaiting persona's name,
+say), or select words in the transcript to bleep something it missed. A new
+redaction applies to the whole call at once: every clip that plays those
+words is rebuilt, and every other clip is checked again in case it says the
+same thing somewhere the speech model missed. If a clip you already kept
+would now play that detail, it comes back to the queue and its publish kit
+is removed.
+
+**The leak check** runs on every finished clip. It transcribes the video
+itself, the file you would publish, and looks for anything that sounds like
+a personal detail, including any word that was redacted elsewhere in the
+call. If it hears something, the clip cannot be kept until you fix the
+redaction, or listen and say, by name, that it is not a personal detail.
+Either way it is recorded in the clip's passport.
+
+`baitreel review BAIT_ID` does the playing and the keeping in the terminal
+instead. Trimming and fixing redactions are only in the Cutting Room.
 
 ## Measure it: a second opinion
 
@@ -233,8 +301,13 @@ read the next.
 Please read these before relying on it.
 
 - **Redaction can miss things.** It works from the transcript. If the speech
-  model mishears a name as an ordinary word, no rule will catch it. This is
-  why approval requires playing the whole clip. Listen for names and numbers.
+  model mishears a name as an ordinary word, no rule will catch it. The leak
+  check listens through the same speech model, so it can miss the same
+  name. This is why approval requires playing the whole clip. Listen for
+  names and numbers.
+- **The play-through check trusts your browser.** It makes sure the clip
+  was played from start to end in real time with the sound on. It cannot
+  know whether anyone was listening.
 - **Flag spotting makes mistakes**, and the keyword spotter makes more. It
   cannot tell who is speaking. `baitreel eval` measures how often.
 - **Speaker tags are a model's guess** from the text, not from the voices.
@@ -248,7 +321,7 @@ Please read these before relying on it.
 ## How it is put together
 
 ```
-recording -> transcribe -> redact -> spot flags -> draft -> render -> human review -> publish kit
+recording -> transcribe -> redact -> spot flags -> draft -> render -> leak check -> human review -> publish kit
 ```
 
 | Module | What it does |
@@ -261,7 +334,10 @@ recording -> transcribe -> redact -> spot flags -> draft -> render -> human revi
 | `draft.py` | Turns a flag into the five beats of a clip |
 | `stage/` | A web page that draws a clip for any moment in time |
 | `render.py` | Builds the soundtrack, then films the stage page frame by frame |
-| `review.py` | The human gate |
+| `leakcheck.py` | Transcribes each finished clip again and scans it for personal details |
+| `review.py` | The human gate, in the terminal |
+| `web/` | The Cutting Room: `room.py` holds the rules, `jobs.py` renders and checks one clip at a time, `__init__.py` is the local server |
+| `playgate.py` | Decides whether a clip has been played all the way through |
 | `publish.py` | Writes the publish kit |
 | `pipeline.py` | Runs the stages in order and reuses saved work |
 | `labels.py` | Hand-made labels: label files, Audacity label tracks, the demo answer key |
@@ -269,6 +345,10 @@ recording -> transcribe -> redact -> spot flags -> draft -> render -> human revi
 | `scoring.py` | Precision, recall, F1, Cohen's kappa and redaction coverage |
 | `evaluate.py` | Gathers labels and spotter runs for each call and scores them |
 | `report.py` | Writes the evaluation report and its charts |
+
+The Cutting Room's page is written in TypeScript in [`frontend/`](frontend/README.md)
+and built into `src/baitreel/web/static/`. The built files are committed, so
+using Baitreel never needs Node.
 
 Every stage saves plain JSON in the bait's working folder, so you can inspect
 exactly what each step decided.
@@ -284,6 +364,13 @@ uv run pytest
 
 ```bash
 uv run ruff check . && uv run ruff format --check .
+```
+
+If you change the Cutting Room's page, rebuild it and commit the result
+(this needs [Node](https://nodejs.org) 20 or newer):
+
+```bash
+cd frontend && npm ci && npm run check && npm run build
 ```
 
 The easiest first contribution needs no code: improve a

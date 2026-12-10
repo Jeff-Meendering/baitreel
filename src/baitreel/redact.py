@@ -25,7 +25,7 @@ from __future__ import annotations
 import re
 from functools import cache
 
-from .models import Redaction, RedactionKind, Segment
+from .models import Redaction, RedactionEdits, RedactionKind, Segment
 
 # Time added around a redacted span, because word timings are approximate.
 PAD_BEFORE = 0.12
@@ -351,3 +351,57 @@ def masked_text(segment: Segment, redactions: list[Redaction]) -> str:
     model or written into a clip.
     """
     return " ".join(text for text, _ in masked_words(segment, redactions))
+
+
+# --- A person's corrections ------------------------------------------------------
+
+
+def manual(segment: Segment, first: int, last: int, kind: RedactionKind) -> Redaction:
+    """A redaction a person added by hand, padded like the automatic ones."""
+    if not 0 <= first <= last < len(segment.words):
+        raise ValueError("those words are not in that line")
+    words = segment.words[first : last + 1]
+    return Redaction(
+        segment=segment.id,
+        first_word=first,
+        last_word=last,
+        kind=kind,
+        start=round(max(words[0].start - PAD_BEFORE, 0.0), 3),
+        end=round(words[-1].end + PAD_AFTER, 3),
+        original=" ".join(w.text for w in words),
+        source="manual",
+    )
+
+
+def apply_edits(
+    found: list[Redaction], edits: RedactionEdits | None, segments: list[Segment]
+) -> list[Redaction]:
+    """The redactions in force: what the rules found, as corrected by a person.
+
+    Corrections can only loosen a redaction in one way: a person removes it,
+    by its exact words. Everything else errs toward bleeping more:
+
+    - A removal applies only while the rules still find exactly those words.
+    - A hand-made redaction that overlaps an automatic one covers both.
+    - A hand-made redaction for words that no longer exist is ignored.
+    """
+    if edits is None:
+        return list(found)
+    by_id = {s.id: s for s in segments}
+    removed = set(edits.removed)
+    out = [r for r in found if r.key not in removed]
+    for extra in edits.added:
+        segment = by_id.get(extra.segment)
+        if segment is None or extra.last_word >= len(segment.words):
+            continue
+        first, last = extra.first_word, extra.last_word
+        overlapping = [
+            r
+            for r in out
+            if r.segment == extra.segment and r.first_word <= last and r.last_word >= first
+        ]
+        for other in overlapping:
+            first, last = min(first, other.first_word), max(last, other.last_word)
+            out.remove(other)
+        out.append(manual(segment, first, last, extra.kind))
+    return sorted(out, key=lambda r: (r.segment, r.first_word))
