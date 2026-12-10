@@ -13,6 +13,7 @@ tactic ids from the Field Guide.
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import os
 from collections.abc import Callable
@@ -64,6 +65,12 @@ def available(model: str | None = None) -> tuple[bool, str]:
     return False, f"The model {name} is not downloaded. Run: ollama pull {name}"
 
 
+# Step-by-step "thinking" made a 12B model take over ten minutes per request
+# on a 16 GB laptop. The answer schema keeps answers on track without it.
+THINK = False
+OPTIONS = {"temperature": 0, "num_ctx": CONTEXT_TOKENS}
+
+
 def _ask(system: str, user: str, schema: dict, model: str | None = None) -> dict:
     response = httpx.post(
         f"{_host()}/api/chat",
@@ -71,11 +78,9 @@ def _ask(system: str, user: str, schema: dict, model: str | None = None) -> dict
         json={
             "model": model or model_name(),
             "stream": False,
-            # Step-by-step "thinking" made a 12B model take over ten minutes per
-            # request on a 16 GB laptop. The schema below keeps answers on track.
-            "think": False,
+            "think": THINK,
             "format": schema,
-            "options": {"temperature": 0, "num_ctx": CONTEXT_TOKENS},
+            "options": OPTIONS,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
@@ -164,12 +169,14 @@ def prompt_version(guide: dict[str, Tactic]) -> str:
     """A short fingerprint of everything that shapes the model's answer except the transcript.
 
     It changes whenever the instructions, the Field Guide text, the answer
-    format or the chunking change, so saved results from an older prompt are
-    never mistaken for results from this one. ``baitreel eval`` uses it to
-    compare prompt versions side by side.
+    format, the chunking, the request settings, the prompt layout or the
+    checks on the model's answer change, so saved results from an older
+    prompt are never mistaken for results from this one. ``baitreel eval``
+    uses it to compare prompt versions side by side.
     """
     parts = [SYSTEM, TASK, _guide_text(guide), json.dumps(_schema(guide), sort_keys=True),
-             f"{CHUNK}/{OVERLAP}/{CONTEXT_TOKENS}"]  # fmt: skip
+             f"{CHUNK}/{OVERLAP}/{CONTEXT_TOKENS}", json.dumps([THINK, OPTIONS], sort_keys=True),
+             inspect.getsource(build_prompt), inspect.getsource(validate)]  # fmt: skip
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:8]
 
 

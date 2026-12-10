@@ -79,3 +79,28 @@ def test_the_demo_answer_key_finds_scripted_details_in_the_transcript():
     found = labels._find_words("4 7 1 9 2 0", segments, 0.0, 99.0)
     assert found == (segments[1].words[2].start, segments[1].words[-1].end)
     assert labels._find_words("Margaret Dolan", segments, 0.0, 99.0) is None
+
+
+def test_labels_changed_after_the_tool_ran_are_no_longer_marked_blind(home):
+    mine = labels.open_labels("bait-4", "Sam", TRANSCRIPT)
+    labels.save(mine)
+    labels.note_changed(mine)
+    assert mine.tool_ran_first is False  # nothing has been spotted yet
+    (home / "baits" / "bait-4" / "runs").mkdir(parents=True)
+    (home / "baits" / "bait-4" / "runs" / "keywords-1-2.json").write_text("{}")
+    again = labels.open_labels("bait-4", "Sam", TRANSCRIPT)
+    assert again.tool_ran_first is False  # only looking does not change the record
+    labels.note_changed(again)
+    assert again.tool_ran_first is True
+
+
+def test_two_labelers_never_share_a_file(home):
+    assert labels.slug("Sam Tester") == "sam-tester"
+    names = ["李雷", "Мария", "José", "Jos", "x" * 60, "x" * 61]
+    assert len({labels.slug(name) for name in names}) == len(names)
+    labels.save(labels.open_labels("bait-5", "Sam T", TRANSCRIPT))
+    assert labels.open_labels("bait-5", "sam t", TRANSCRIPT).labeler == "Sam T"
+    with pytest.raises(labels.LabelsError, match="too close"):
+        labels.open_labels("bait-5", "Sam-T", TRANSCRIPT)  # same file name, another person
+    with pytest.raises(labels.LabelsError, match="answer key"):
+        labels.open_labels("bait-5", "Demo Script", TRANSCRIPT)
