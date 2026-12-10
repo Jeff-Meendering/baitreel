@@ -24,6 +24,7 @@ from .models import (
     Draft,
     Flag,
     LeakReport,
+    Preset,
     Redaction,
     RedactionEdits,
     Speaker,
@@ -109,9 +110,12 @@ def run(
     allow: list[str] | None = None,
     max_clips: int = 4,
     speaker_labels: bool = True,
+    preset: Preset | None = None,
     fresh: bool = False,
     report: Report = _quiet,
 ) -> Result:
+    """Run every stage for one bait. ``preset=None`` leaves each clip's preset as it is
+    (standard for new ones); naming a preset applies it to every clip still waiting."""
     folder = workspace.bait_dir(bait.id)
     recording = Path(bait.source_path)
     cards = guide()
@@ -140,6 +144,8 @@ def run(
     # 4. Draft clips for the most teachable flags.
     chosen = drafting.choose(flags, max_clips)
     speakers = _speakers(folder, lines, chosen, spotter, fresh, report, speaker_labels)
+    # A clip keeps the text size it already has, unless this run names one.
+    sizes = {} if fresh else {old.spec.id: old.spec.preset for old in load_drafts(bait.id)}
     drafts: list[Draft] = []
     for n, flag in enumerate(chosen):
         avoid = frozenset(
@@ -151,8 +157,16 @@ def run(
         try:
             drafts.append(
                 drafting.build(
-                    bait, transcript, redactions, flag, cards[flag.tactic], n + 1, speakers, avoid
-                )
+                    bait,
+                    transcript,
+                    redactions,
+                    flag,
+                    cards[flag.tactic],
+                    n + 1,
+                    speakers,
+                    avoid,
+                    preset or sizes.get(f"{n + 1:02d}-{flag.tactic}", "standard"),
+                )  # fmt: skip
             )
         except drafting.WindowError as error:
             report("Drafting", 1.0, f"skipped one flag: {error}")
@@ -167,7 +181,7 @@ def run(
         if card is None:
             continue
         try:
-            mine = drafting.rebuild(old, bait, transcript, redactions, card)
+            mine = drafting.rebuild(old, bait, transcript, redactions, card, preset=preset)
         except drafting.WindowError:
             continue  # the transcript changed under it; fall back to Baitreel's own draft
         mine.status = old.status

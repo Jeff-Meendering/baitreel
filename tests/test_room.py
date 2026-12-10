@@ -409,3 +409,18 @@ def test_asking_for_a_clip_again_while_it_is_being_worked_on_is_not_lost():
     jobs.close()
     assert passes == ["01-clip", "01-clip"]
     assert jobs.state("bait", "01-clip")["state"] == "idle"
+
+
+def test_a_clip_can_be_switched_to_large_print_and_must_be_played_again(room):
+    play_through(room)
+    edited = room.edit(room.bait_id, room.clip_id, preset="large-print")
+    assert edited["preset"] == "large-print" and edited["spec"]["preset"] == "large-print"
+    assert edited["render"]["state"] == "waiting"
+    assert room.jobs.asked == [(room.bait_id, room.clip_id)]
+    pretend_rendered(room.bait_id, room.clip_id, take=2)
+    with pytest.raises(Refused, match="all the way through"):
+        room.keep(room.bait_id, room.clip_id, "Jo Reviewer")
+    play_through(room)
+    room.keep(room.bait_id, room.clip_id, "Jo Reviewer")
+    passport = (workspace.export_dir(room.bait_id, room.clip_id) / "passport.json").read_text()
+    assert '"preset": "large-print"' in passport

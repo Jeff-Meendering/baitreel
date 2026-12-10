@@ -180,3 +180,15 @@ def test_a_flag_that_cannot_be_drafted_is_skipped_not_fatal(cut, monkeypatch):
     monkeypatch.setattr(pipeline.drafting, "build", picky)
     result, _ = cut()
     assert result.drafts and all(d.spec.tactic.id != "the-hush" for d in result.drafts)
+
+
+def test_asking_for_large_print_applies_it_to_every_waiting_clip(cut):
+    first, _ = cut()
+    assert {d.spec.preset for d in first.drafts} == {"standard"}
+    large, _ = cut(preset="large-print")
+    assert {d.spec.preset for d in large.drafts} == {"large-print"}
+    # Not asking leaves each clip as it is.
+    again, _ = cut()
+    assert {d.spec.preset for d in again.drafts} == {"large-print"}
+    back, _ = cut(preset="standard")
+    assert {d.spec.preset for d in back.drafts} == {"standard"}

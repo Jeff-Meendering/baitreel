@@ -15,6 +15,7 @@ it is fast and easy to test.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
 from .fieldguide import Tactic
 from .models import (
@@ -25,6 +26,7 @@ from .models import (
     ClipWord,
     Draft,
     Flag,
+    Preset,
     Redaction,
     Segment,
     Speaker,
@@ -41,10 +43,31 @@ MIN_QUOTE = 0.8  # a replay shorter than this is not a line anyone can follow
 MAX_CONTEXT_SEGMENTS = 3
 LEAD_IN = 0.15  # breathing room before the first word
 TAIL = 0.30  # and after the last
-FLAG_HOLD = 2.8
 REPLAY_LEAD = 0.5
-CREDIT_HOLD = 2.8
-CARD_WORDS = 12  # most words shown on screen at once
+
+
+@dataclass(frozen=True)
+class Pace:
+    """How much a clip shows at once and how long it lingers. One per preset."""
+
+    card_words: int  # most words shown on screen at once
+    sentence_words: int  # a card this long ends at the end of a sentence
+    flag_hold: float  # seconds the stamp stays up
+    counter_base: float  # seconds to read the counter-move: a base...
+    counter_per_word: float  # ...plus this much per word...
+    counter_least: float  # ...but never less than this...
+    counter_most: float  # ...or more than this
+    credit_hold: float
+
+
+PACES: dict[str, Pace] = {
+    "standard": Pace(12, 5, 2.8, 2.5, 0.36, 5.5, 9.5, 2.8),
+    # Bigger text holds fewer words, and slower readers need longer with each card.
+    "large-print": Pace(7, 4, 3.6, 3.5, 0.50, 7.5, 14.0, 3.6),
+}
+FLAG_HOLD = PACES["standard"].flag_hold
+CREDIT_HOLD = PACES["standard"].credit_hold
+CARD_WORDS = PACES["standard"].card_words
 
 
 def choose(flags: list[Flag], max_clips: int) -> list[Flag]:
@@ -106,7 +129,9 @@ def _clip_words(segment: Segment, redactions: list[Redaction], offset: float) ->
     return out
 
 
-def _cards(words: list[ClipWord], speaker: Speaker, in_quote: bool) -> list[CaptionCard]:
+def _cards(
+    words: list[ClipWord], speaker: Speaker, in_quote: bool, pace: Pace = PACES["standard"]
+) -> list[CaptionCard]:
     """Break a segment into cards small enough to read at a glance."""
     cards: list[CaptionCard] = []
     current: list[ClipWord] = []
@@ -116,8 +141,8 @@ def _cards(words: list[ClipWord], speaker: Speaker, in_quote: bool) -> list[Capt
             pause = word.start - current[-1].end
             sentence_end = current[-1].text[-1:] in ".?!"
             if (
-                len(current) >= CARD_WORDS
-                or (len(current) >= 5 and sentence_end)
+                len(current) >= pace.card_words
+                or (len(current) >= pace.sentence_words and sentence_end)
                 or (len(current) >= 3 and pause > 0.7)
             ):
                 cards.append(CaptionCard(speaker=speaker, in_quote=in_quote, words=current))
@@ -224,6 +249,7 @@ def assemble(
     window: Window,
     speakers: dict[int, Speaker] | None = None,
     limits: bool = True,
+    preset: Preset = "standard",
 ) -> Draft:
     """Build the draft clip that plays a given window of the call.
 
@@ -260,17 +286,21 @@ def assemble(
     if limits and quote_length < MIN_QUOTE:
         raise WindowError("The replayed line is too short to follow.")
 
+    pace = PACES[preset]
     counter_words = len(tactic.counter_move.split())
-    counter_hold = min(max(2.5 + 0.36 * counter_words, 5.5), 9.5)
+    counter_hold = min(
+        max(pace.counter_base + pace.counter_per_word * counter_words, pace.counter_least),
+        pace.counter_most,
+    )
 
     beats: list[Beat] = []
     clock = 0.0
     for name, length in (
         ("play", play_length),
-        ("flag", FLAG_HOLD),
+        ("flag", pace.flag_hold),
         ("replay", REPLAY_LEAD + quote_length),
         ("counter", counter_hold),
-        ("credit", CREDIT_HOLD),
+        ("credit", pace.credit_hold),
     ):
         beats.append(Beat(name=name, start=round(clock, 3), end=round(clock + length, 3)))
         clock += length
@@ -294,7 +324,7 @@ def assemble(
         context = [w for w in words if w.start < quote_from]
         quoted = [w for w in words if w.start >= quote_from]
         if context:
-            cards += _cards(context, speaker, False)
+            cards += _cards(context, speaker, False, pace)
         if quoted:
             _mark_cues(quoted, flag.cues)
             again = [
@@ -302,8 +332,8 @@ def assemble(
                                      "end": w.end + play_start - replay_offset})
                 for w in quoted
             ]  # fmt: skip
-            replay_cards += _cards(again, speaker, True)
-            cards += _cards(quoted, speaker, True)
+            replay_cards += _cards(again, speaker, True, pace)
+            cards += _cards(quoted, speaker, True, pace)
     if not replay_cards:
         raise WindowError("There are no words to replay in that window.")
 
@@ -314,6 +344,7 @@ def assemble(
         credit=bait.credit,
         call_time=round(play_start, 2),
         call_duration=bait.duration,
+        preset=preset,
         duration=round(clock, 3),
         beats=beats,
         cards=cards,
@@ -348,6 +379,7 @@ def build(
     number: int,
     speakers: dict[int, Speaker] | None = None,
     avoid: frozenset[int] = frozenset(),
+    preset: Preset = "standard",
 ) -> Draft:
     """Build the draft clip Baitreel proposes for one flag."""
     window = default_window(transcript, flag, avoid)
@@ -355,8 +387,9 @@ def build(
     # Baitreel's own window keeps within the limits by construction, and a
     # very short flagged line is still worth showing a person.
     return assemble(
-        bait, transcript, redactions, flag, tactic, clip_id, window, speakers, limits=False
-    )
+        bait, transcript, redactions, flag, tactic, clip_id, window, speakers,
+        limits=False, preset=preset,
+    )  # fmt: skip
 
 
 def window_of(draft: Draft, transcript: Transcript) -> Window:
@@ -394,8 +427,10 @@ def rebuild(
     window: Window | None = None,
     speakers: dict[int, Speaker] | None = None,
     limits: bool = True,
+    preset: Preset | None = None,
 ) -> Draft:
-    """The same catch again, with a new window, a different card, or today's redactions.
+    """The same catch again, with a new window, a different card, a different
+    preset, or today's redactions.
 
     The clip keeps its id and its flag. If the card changed, the highlighted
     words are found again from the new card's cue patterns.
@@ -416,8 +451,9 @@ def rebuild(
     if speakers is None:
         speakers = speakers_of(draft, transcript)
     fresh = assemble(
-        bait, transcript, redactions, flag, tactic, draft.spec.id, window, speakers, limits
-    )
+        bait, transcript, redactions, flag, tactic, draft.spec.id, window, speakers, limits,
+        preset or draft.spec.preset,
+    )  # fmt: skip
     fresh.edited = draft.edited
     return fresh
 

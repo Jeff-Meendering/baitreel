@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field
 
 from .. import leakcheck, workspace
 from ..labeling import playable_audio
-from ..models import Bait, RedactionKind, Window
+from ..models import Bait, Preset, RedactionKind, Window
 from .room import NotFound, Refused, Room
 
 STATIC = Path(__file__).parent / "static"
@@ -77,6 +77,7 @@ class LocalOnly:
 class Edit(BaseModel):
     window: Window | None = None
     tactic: str | None = None
+    preset: Preset | None = None
 
 
 class NewCatch(BaseModel):
@@ -158,7 +159,7 @@ def create_app(room: Room, on_quit=None) -> FastAPI:
 
     @app.put("/api/baits/{bait_id}/catches/{clip_id}")
     def edit(bait_id: str, clip_id: str, body: Edit):
-        return room.edit(bait_id, clip_id, body.window, body.tactic)
+        return room.edit(bait_id, clip_id, body.window, body.tactic, body.preset)
 
     @app.put("/api/baits/{bait_id}/redactions")
     def redactions(bait_id: str, body: RedactionChanges):
