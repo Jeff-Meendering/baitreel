@@ -14,11 +14,14 @@ the red flag, and tells the viewer what to do instead.
 
 *Frames from the scripted demo call. The voices are synthetic and nothing in it is real.*
 
-> **Status: early, and usable.** One command turns a recording into draft
-> clips. You review, trim and approve them in a web page that runs on your
-> own computer. A separate tool measures how good the spotting and redaction
-> are against a person. See [ROADMAP.md](ROADMAP.md) for what is next and
-> [VISION.md](VISION.md) for why this exists.
+> **Status: version 0.1.0, the first release.** One command turns a
+> recording into draft clips. You review, trim and approve them in a web page
+> that runs on your own computer. It has only been measured on a scripted
+> demo call so far, and every Field Guide card is still a draft awaiting
+> review, so read [what it cannot do yet](#what-it-cannot-do-yet) before
+> relying on it. [VISION.md](VISION.md) says why this exists,
+> [ROADMAP.md](ROADMAP.md) what comes next, and
+> [CHANGELOG.md](CHANGELOG.md) what is in this release.
 
 ## The promises
 
@@ -84,6 +87,14 @@ Cutting Room:
 uv run baitreel open
 ```
 
+![The Cutting Room: the call as a timeline with a flag at each tactic, a queue of draft clips, a clip playing, and a locked Keep button](docs/images/cutting-room.png)
+
+*The Cutting Room on the scripted demo call. Every name and number in these
+screenshots is invented.*
+
+Play a clip all the way through and the Keep button unlocks. Keep it, and
+its publish kit appears in `~/Baitreel/exports/`.
+
 ### A better spotter (optional, recommended)
 
 Out of the box Baitreel spots tactics with keyword patterns. It does much
@@ -143,6 +154,7 @@ You upload it yourself, wherever you like.
 | `--spotter keywords` | Use the keyword spotter even if a local model is available. |
 | `--no-speaker-labels` | Leave out the SCAMMER and SCAMBAITER tags if the model gets them wrong. |
 | `--speech-model medium.en` | Use a larger, slower, more accurate speech model. |
+| `--large-print` | Bigger text, fewer words at a time and a slower pace, for older viewers. |
 | `--fresh` | Ignore saved work and start over. This discards your trims and hand-made redactions too. Clips you kept stay. |
 
 Other commands: `baitreel open` is the Cutting Room (next section),
@@ -176,8 +188,12 @@ or draft a clip from it. You are not limited to the clips Baitreel chose.
   model misheard.
 - **Trim it.** Click a word to move where the clip starts, where the
   replayed line starts, or where it ends.
+
+  ![Trimming a clip: the transcript lines around it, with the clip's start, replay start and end marked on words](docs/images/trim.png)
+
 - **Change the Field Guide card**, if a different tactic fits better. The
   advice on the clip always comes word for word from a card.
+- **Change the text size** to large print (see below).
 - **Keep it** (`K`) or **throw it back** (`T`). `Space` plays and pauses,
   `N` and `P` move through the queue, and `?` lists the shortcuts.
 
@@ -194,6 +210,8 @@ same thing somewhere the speech model missed. If a clip you already kept
 would now play that detail, it comes back to the queue and its publish kit
 is removed.
 
+![The Redaction Room: every bleeped detail listed beside the whole call's transcript](docs/images/redaction-room.png)
+
 **The leak check** runs on every finished clip. It transcribes the video
 itself, the file you would publish, and looks for anything that sounds like
 a personal detail, including any word that was redacted elsewhere in the
@@ -203,6 +221,28 @@ Either way it is recorded in the clip's passport.
 
 `baitreel review BAIT_ID` does the playing and the keeping in the terminal
 instead. Trimming and fixing redactions are only in the Cutting Room.
+
+## Large print
+
+Clips are made for older viewers first, so the standard text is already
+large. Large print goes further: bigger words, no more than about seven on
+screen at a time, and longer to read the advice. The recording itself is
+not slowed down, and the advice is the same Field Guide card.
+
+![The same clip in standard and in large print: the replayed line and the advice card](docs/images/large-print.png)
+
+*Standard on the left of each pair, large print on the right.*
+
+Switch one clip under "Change the text size" in the Cutting Room, or make
+every clip that is still waiting large print from the start:
+
+```bash
+uv run baitreel cut path/to/recording.mp3 --credit "Your Channel Name" --large-print
+```
+
+`--large-print` works on `cut`, `open` and `demo`. `--standard-print` turns
+it back. A clip whose size changes is rendered again and has to be played
+again.
 
 ## Measure it: a second opinion
 
@@ -267,6 +307,13 @@ It scores:
   as agreement when both sides share one of them.
 - **Redaction recall**: the share of hand-marked personal details that the
   bleeps fully cover. This is the number that matters most.
+- **Usefulness**: once someone has reviewed the call's clips, the share of
+  drafts they kept and how long reviewing took.
+
+![The top of an evaluation report: headline numbers and a chart of precision, recall and F1](docs/images/eval-report.png)
+
+The results published so far are in [docs/EVALUATION.md](docs/EVALUATION.md).
+They cover the scripted demo call only.
 
 The report numbers calls and calls labelers "Labeler A", so it names no one,
 and quotes in it are masked: by Baitreel's own redactions, and by every
@@ -313,7 +360,10 @@ Please read these before relying on it.
 - **Speaker tags are a model's guess** from the text, not from the voices.
 - **English only**, for now.
 - **Field Guide cards are drafts** until a human reviewer has checked each one
-  against its source. Review warns you when a clip uses a draft card.
+  against its source. Review warns you when a clip uses a draft card. In
+  version 0.1.0 all eleven cards are drafts.
+- **It has not been measured on a real call.** The published numbers are
+  from the scripted demo, which is far easier than the real thing.
 - **No one has tested whether these clips change behavior.** The format is
   based on research into "prebunking" videos, which shows small but real
   effects for misinformation. See [VISION.md](VISION.md).
@@ -351,12 +401,22 @@ and built into `src/baitreel/web/static/`. The built files are committed, so
 using Baitreel never needs Node.
 
 Every stage saves plain JSON in the bait's working folder, so you can inspect
-exactly what each step decided.
+exactly what each step decided. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+walks through all of it.
 
 ## Contributing
 
 Baitreel is a student project that intends to stay maintained and welcoming.
-A full contributor guide arrives before v0.1.0. Until then:
+[CONTRIBUTING.md](CONTRIBUTING.md) has everything: how to set up, the rules
+every change is held to, and what a pull request should look like. Everyone
+taking part is expected to follow the
+[code of conduct](CODE_OF_CONDUCT.md).
+
+The easiest first contribution needs no code: improve a
+[Field Guide](src/baitreel/fieldguide/README.md) card, or add a tactic.
+[docs/adding-a-tactic.md](docs/adding-a-tactic.md) shows how, step by step.
+
+If you do change code, these are the checks CI runs:
 
 ```bash
 uv run pytest
@@ -372,9 +432,6 @@ If you change the Cutting Room's page, rebuild it and commit the result
 ```bash
 cd frontend && npm ci && npm run check && npm run build
 ```
-
-The easiest first contribution needs no code: improve a
-[Field Guide](src/baitreel/fieldguide/README.md) card, or add a tactic.
 
 Never commit call recordings, transcripts of real calls, API keys or other
 secrets. `python3 scripts/check_repo_hygiene.py` checks for them, and CI runs

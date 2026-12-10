@@ -95,6 +95,11 @@ scores the demo against the answer key in its script.
   with Playwright up to the point where Keep unlocks, and stop. Test
   `Room.keep` in Python the way `tests/test_room.py` does. The rules live in
   `web/room.py`; the page only shows what the server decides.
+- **Large print lives in three places that must agree**: the pace in
+  `draft.PACES`, the sizes under `data-preset="large-print"` in
+  `stage/stage.css`, and `fitCounter` in `stage/stage.js`. After changing
+  any of them, save stills of both presets and look at the longest advice
+  card (`the-cash-detour` today).
 - **The leak check needs the speech model**, so tests cover `leakcheck.scan`
   on made-up transcripts and stub out the listening. Check it end to end on
   the demo by removing a redaction in the Redaction Room: the clip that plays
