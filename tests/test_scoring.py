@@ -9,6 +9,7 @@ from baitreel.scoring import (
     coverage,
     line_labels,
     outcome,
+    paired_line_labels,
     score_flags,
     unmarked_bleeps,
 )
@@ -86,3 +87,40 @@ def test_redaction_coverage_and_outcomes():
 def test_bleeps_with_no_hand_marked_detail_are_counted():
     bleeps = [Span("name", 1.0, 2.0), Span("name", 5.0, 6.0)]
     assert unmarked_bleeps(bleeps, [Span("name", 1.2, 1.8)]) == 1
+
+
+def test_a_tactic_that_was_never_found_scores_zero_not_no_data():
+    missed = score_flags([], [Span("the-hush", 1.0, 4.0), Span("the-hush", 9.0, 12.0)])
+    assert missed.by_tactic["the-hush"].recall == 0.0
+    assert missed.by_tactic["the-hush"].f1 == 0.0
+    only_false_alarms = score_flags([Span("the-scare", 1.0, 4.0)], [])
+    assert only_false_alarms.by_tactic["the-scare"].f1 == 0.0
+    assert score_flags([], []).overall.f1 is None  # nothing to spot, nothing spotted
+
+
+def test_a_very_short_label_matches_a_flag_that_contains_it():
+    flag = Span("the-hush", 1.0, 6.0)
+    one_word = Span("the-hush", 2.00, 2.05)  # shorter than MIN_OVERLAP
+    point = Span("the-hush", 3.0, 3.0)  # "[" then "]" pressed while paused
+    for label in (one_word, point):
+        scored = score_flags([flag], [label])
+        assert scored.overall.correct == 1 and scored.overall.found == 1
+    outside = score_flags([flag], [Span("the-hush", 8.0, 8.0)])
+    assert outside.overall.found == 0
+
+
+def test_two_tactics_in_one_line_agree_whatever_their_names_are():
+    lines = [(0.0, 10.0)]
+    person = [Span("the-badge", 0.0, 3.0), Span("the-scare", 4.0, 10.0)]
+    tool = [Span("the-badge", 0.0, 10.0), Span("the-scare", 0.0, 10.0)]
+    assert paired_line_labels(person, tool, lines) == (["the-scare"], ["the-scare"])
+    # With nothing in common, each side keeps the tactic covering most of the line.
+    other = [Span("the-hush", 0.0, 10.0)]
+    assert paired_line_labels(person, other, lines) == (["the-scare"], ["the-hush"])
+    assert paired_line_labels([], other, lines) == (["none"], ["the-hush"])
+
+
+def test_a_detail_with_no_length_is_covered_when_a_bleep_plays_then():
+    word = Span("name", 5.0, 5.0)
+    assert coverage(word, [Span("name", 4.5, 5.5)]) == 1.0
+    assert coverage(word, [Span("name", 6.0, 7.0)]) == 0.0

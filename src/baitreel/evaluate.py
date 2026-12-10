@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -38,9 +38,9 @@ from .scoring import (
     Tally,
     cohens_kappa,
     coverage,
-    line_labels,
     observed_agreement,
     outcome,
+    paired_line_labels,
     score_flags,
     unmarked_bleeps,
 )
@@ -154,6 +154,9 @@ class Call:
     redactions: list[Redaction]
     redaction_from: Literal["current code", "saved file"]
     runs: list[Run]
+    # Personal details marked by anyone, finished or not. They are never
+    # scored, only used to mask quotes, so no hand-marked detail is ever shown.
+    marks: list[DetailMark] = field(default_factory=list)
 
 
 def _redactions(bait: Bait, transcript: Transcript) -> tuple[list[Redaction], str]:
@@ -192,7 +195,8 @@ def gather(
         for problem in problems:
             report("Note", 1.0, f"demo answer key: {problem}")
 
-    finished = [labels for labels in load_all(bait.id) if labels.finished]
+    everyone = load_all(bait.id)
+    finished = [labels for labels in everyone if labels.finished]
     if not finished:
         return "nobody has finished labeling it. Press Finish on the labeling page when done."
     if reference:
@@ -220,7 +224,8 @@ def gather(
         runs[result.id] = result
     current = spot.lines_fingerprint(lines)
     usable = sorted((r for r in runs.values() if r.lines == current), key=lambda r: r.created_at)
-    return Call(bait, transcript, first, others, redactions, redaction_from, usable)
+    marks = [mark for labels in everyone for mark in labels.details]
+    return Call(bait, transcript, first, others, redactions, redaction_from, usable, marks)
 
 
 # --- Scoring --------------------------------------------------------------------
@@ -242,7 +247,8 @@ def _masked_quote(call: Call, span: Span, marks: list[DetailMark]) -> str:
         if segment.end <= span.start or segment.start >= span.end:
             continue
         for i, word in enumerate(segment.words):
-            touched = any(word.start < m.end and word.end > m.start for m in marks)
+            # Closed comparison: a word with no duration still counts as touched.
+            touched = any(word.start <= m.end and word.end >= m.start for m in marks)
             if (segment.id, i) in hidden or touched:
                 if not words or words[-1] != "[masked]":
                     words.append("[masked]")
@@ -279,8 +285,8 @@ def evaluate(calls: list[Call], notes: list[str] | None = None) -> Evaluation:
         minutes = call.bait.duration / 60
         line_times = [(s.start, s.end) for s in call.transcript.segments]
         reference_spans = _flag_spans(call.reference)
-        reference_lines = line_labels(reference_spans, line_times)
         marks = [m for labels in [call.reference, *call.others] for m in labels.details]
+        marks += call.marks
 
         sides: list[tuple[str, str, Literal["tool", "human"], list[Span], float | None]] = [
             (run.name, run.version, "tool", _run_spans(run), run.seconds) for run in call.runs
@@ -294,8 +300,9 @@ def evaluate(calls: list[Call], notes: list[str] | None = None) -> Evaluation:
             scored = score_flags(spans, reference_spans)
             for tactic, tally in scored.by_tactic.items():
                 pool.tallies[tactic] = pool.tallies[tactic] + tally
-            pool.left += reference_lines
-            pool.right += line_labels(spans, line_times)
+            theirs, ours = paired_line_labels(reference_spans, spans, line_times)
+            pool.left += theirs
+            pool.right += ours
             pool.calls += 1
             pool.minutes += minutes
             if seconds is not None:

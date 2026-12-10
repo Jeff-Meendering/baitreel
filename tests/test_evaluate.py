@@ -106,3 +106,39 @@ def test_a_second_labeler_is_scored_as_the_human_ceiling(home, bait):
     human = next(s for s in result.systems if s.kind == "human")
     assert (human.overall.precision, human.overall.recall) == (1.0, 1 / 3)
     assert result.systems[0].kind == "human"  # people are listed first
+
+
+def test_details_marked_by_someone_who_never_finished_are_still_masked(home, bait):
+    bait, transcript = _setup(home, bait)
+    radio = next(w for s in transcript.segments for w in s.words if w.text.startswith("radio"))
+    other = labels.open_labels(bait.id, "Alex", transcript)  # stops without pressing Finish
+    other.details = [DetailMark(start=radio.start, end=radio.end, kind="other")]
+    labels.save(other)
+    call = evaluate.gather(bait, models=[])
+    assert not call.others  # unfinished labels are not scored...
+    result = evaluate.evaluate([call])
+    quote = evaluate._masked_quote(call, evaluate.Span("x", 0.0, 999.0), call.marks)
+    assert "radio" not in quote  # ...but what they marked is never shown
+    assert "radio" not in result.model_dump_json()
+
+
+def test_a_marked_word_with_no_duration_is_masked(home, bait):
+    bait, transcript = _setup(home, bait)
+    call = evaluate.gather(bait, models=[])
+    tobias = next(w for s in call.transcript.segments for w in s.words if w.text == "Tobias")
+    tobias.end = tobias.start  # the speech model sometimes gives a word no length
+    mark = DetailMark(start=tobias.start, end=tobias.start, kind="name")
+    quote = evaluate._masked_quote(call, evaluate.Span("x", 0.0, 999.0), [mark])
+    assert "Tobias" not in quote
+
+
+def test_standalone_charts_use_plain_colors_and_other_files_are_left_alone(home, bait):
+    bait, _ = _setup(home, bait)
+    result = evaluate.evaluate([evaluate.gather(bait, models=[])])
+    charts = home / "eval" / "charts"
+    charts.mkdir(parents=True)
+    (charts / "my-own-figure.svg").write_text("<svg/>")
+    path = report.write(result, home / "eval")
+    assert (charts / "my-own-figure.svg").exists()
+    assert "var(" not in (charts / "spotters.svg").read_text()
+    assert "var(--s1" in path.read_text()  # the page still switches colors for dark mode
