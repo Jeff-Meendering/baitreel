@@ -5,6 +5,7 @@ is set), well away from any Git repository, so recordings and transcripts
 cannot be committed by accident.
 
     ~/Baitreel/
+      demo/                   the scripted demo call, once `baitreel demo` has read it aloud
       baits/<bait-id>/        working files for one recording
         bait.json             intake record, rights statement and credit
         transcript.json       local transcript with word timings
@@ -12,6 +13,8 @@ cannot be committed by accident.
         redaction_edits.json  what a person added or removed in the Redaction Room
         allow.json            words the person chose to leave unredacted
         flags.json            tactics spotted
+        speakers.json         who is speaking in the lines around each clip, if a model said
+        listen.m4a            the recording in a form browsers play, made only if needed
         runs/<run-id>.json    every spotter run, kept for comparison
         labels/<labeler>.json hand-made labels, for scoring (times only, no words)
         catches/<clip-id>/    draft.json, audio.wav, clip.mp4 and leak.json for each draft

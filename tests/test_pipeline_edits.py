@@ -192,3 +192,34 @@ def test_asking_for_large_print_applies_it_to_every_waiting_clip(cut):
     assert {d.spec.preset for d in again.drafts} == {"large-print"}
     back, _ = cut(preset="standard")
     assert {d.spec.preset for d in back.drafts} == {"standard"}
+
+
+def test_a_keeper_the_run_did_not_draft_again_is_still_checked_for_new_redactions(cut, bait):
+    """A hand-made keeper is not one of the pipeline's own drafts, but it must not leak either."""
+    result, _ = cut()
+    transcript = workspace.load(
+        workspace.bait_dir(bait.id) / "transcript.json", pipeline.Transcript
+    )
+    hush = next(d for d in result.drafts if d.spec.tactic.id == "the-hush")
+    own = hush.model_copy(deep=True)
+    own.spec.id = "09-the-hush"  # as if drafted by hand in the Cutting Room, then kept
+    own.status, own.edited = "keeper", True
+    folder = workspace.catch_dir(bait.id, own.spec.id)
+    folder.mkdir(parents=True)
+    (folder / "clip.mp4").write_bytes(b"approved")
+    workspace.save(folder / "draft.json", own)
+    kit = workspace.export_dir(bait.id, own.spec.id)
+    kit.mkdir(parents=True)
+    (kit / "clip.mp4").write_bytes(b"approved")
+
+    again, _ = cut()
+    assert kit.exists()  # nothing changed: it is left exactly as approved
+    assert workspace.load(folder / "draft.json", type(own)).status == "keeper"
+    assert own.spec.id not in [d.spec.id for d in again.drafts]
+
+    edits = RedactionEdits(added=[manual(transcript.segments[1], 1, 1, "name")])
+    workspace.save(workspace.bait_dir(bait.id) / "redaction_edits.json", edits)
+    after, checked = cut()
+    redone = next(d for d in after.drafts if d.spec.id == own.spec.id)
+    assert redone.status == "draft" and redone.edited and not kit.exists()
+    assert own.spec.id in checked and "ma'am" not in redone.spec.model_dump_json()

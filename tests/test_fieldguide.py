@@ -38,3 +38,19 @@ def test_unkind_language_is_rejected():
 def test_overlong_advice_is_rejected():
     card = GUIDE["the-hush"].model_copy(update={"counter_move": "word " * 40})
     assert any("counter_move" in problem for problem in problems(card))
+
+
+def test_a_broken_card_is_reported_in_plain_words_not_as_a_crash(tmp_path):
+    """Someone editing a card for the first time should be told which file and what to fix."""
+    from baitreel.fieldguide import TACTICS_DIR, load_guide
+
+    good = (TACTICS_DIR / "the-hush.yaml").read_text(encoding="utf-8")
+    (tmp_path / "the-hush.yaml").write_text(good)
+    (tmp_path / "bad-yaml.yaml").write_text("id: bad-yaml\nname: The Colon: Trouble\n  oops: [\n")
+    (tmp_path / "no-advice.yaml").write_text(good.split("counter_move:")[0] + "status: draft\n")
+    with pytest.raises(ValueError) as error:
+        load_guide(tmp_path)
+    message = str(error.value)
+    assert "bad-yaml.yaml" in message and "not valid YAML" in message
+    assert "no-advice.yaml" in message and "counter_move" in message
+    assert "Traceback" not in message
