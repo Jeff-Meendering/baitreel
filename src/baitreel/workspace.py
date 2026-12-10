@@ -8,12 +8,15 @@ cannot be committed by accident.
       baits/<bait-id>/        working files for one recording
         bait.json             intake record, rights statement and credit
         transcript.json       local transcript with word timings
-        redactions.json       personal details found, for human checking
+        redactions.json       personal details in force, for human checking
+        redaction_edits.json  what a person added or removed in the Redaction Room
         allow.json            words the person chose to leave unredacted
         flags.json            tactics spotted
         runs/<run-id>.json    every spotter run, kept for comparison
         labels/<labeler>.json hand-made labels, for scoring (times only, no words)
-        catches/<clip-id>/    draft.json, audio.wav and clip.mp4 for each draft
+        catches/<clip-id>/    draft.json, audio.wav, clip.mp4 and leak.json for each draft
+        review_log.json       keep and throw-back decisions, with how long each took
+        waveform.json         the call's loudness, for the timeline
       exports/<bait-id>/...   publish kits for approved clips
       eval/                   the latest evaluation report
 """
@@ -21,6 +24,7 @@ cannot be committed by accident.
 from __future__ import annotations
 
 import os
+import threading
 from pathlib import Path
 from typing import TypeVar
 
@@ -52,8 +56,22 @@ def save(path: Path, data: BaseModel | list) -> Path:
         text = data.model_dump_json(indent=2)
     else:
         text = TypeAdapter(list[type(data[0])] if data else list).dump_json(data, indent=2).decode()
-    path.write_text(text + "\n", encoding="utf-8")
+    write_text(path, text + "\n")
     return path
+
+
+def write_text(path: Path, text: str) -> None:
+    """Write a file in one step, so a reader never finds it half-written.
+
+    The web app's page asks for progress while the render worker saves files.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    unfinished = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        unfinished.write_text(text, encoding="utf-8")
+        unfinished.replace(path)
+    finally:
+        unfinished.unlink(missing_ok=True)
 
 
 def load(path: Path, kind: type[T]) -> T:
