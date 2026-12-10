@@ -1,6 +1,6 @@
 [project]
 name = "baitreel"
-version = "0.1.0.dev1"
+version = "0.1.0"
 description = "Turn scambaiting call recordings into short, clearly labeled videos that teach people to spot scams."
 readme = "README.md"
 license = "MIT"
