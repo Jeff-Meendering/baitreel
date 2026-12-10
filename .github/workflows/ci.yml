@@ -34,5 +34,21 @@ jobs:
       - name: Field Guide
         run: uv run baitreel guide --check
 
+      # The Cutting Room's page is built from frontend/ and the result is
+      # committed. This fails if someone changed one without the other.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Cutting Room page
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run check
+          npm run build
+          git diff --exit-code -- ../src/baitreel/web/static
+
       - name: Tests
         run: uv run pytest

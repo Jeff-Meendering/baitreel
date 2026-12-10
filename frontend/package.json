@@ -1,0 +1,15 @@
+{
+  "name": "baitreel-cutting-room",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The page for Baitreel's Cutting Room. Built into ../src/baitreel/web/static/.",
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}
