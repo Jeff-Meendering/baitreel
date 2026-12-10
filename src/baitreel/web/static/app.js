@@ -824,7 +824,7 @@
     {
       id: "standard",
       name: "Standard",
-      about: "Up to 12 words on screen at a time. The usual pace."
+      about: "About 12 words on screen at a time. The usual pace."
     },
     {
       id: "large-print",

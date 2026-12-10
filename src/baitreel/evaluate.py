@@ -32,7 +32,7 @@ from .fieldguide import guide
 from .labels import DetailMark, Labels, demo_answer_key, load_all
 from .labels import save as save_labels
 from .models import Bait, Redaction, ReviewEvent, Run, SourceKind, Transcript
-from .pipeline import Report, _quiet, lines_for_model, load_edits
+from .pipeline import Report, _quiet, lines_for_model, load_drafts, load_edits
 from .scoring import (
     RedactionTally,
     Span,
@@ -146,7 +146,13 @@ class Usefulness(BaseModel):
 
 
 def usefulness(baits: list[Bait]) -> Usefulness:
-    """Read each bait's review log: what share of drafts people kept, and how long it took."""
+    """Read each bait's review log: what share of drafts people kept, and how long it took.
+
+    The log only grows, but a decision can be undone: a clip is put back in
+    the queue, or a keeper is taken back when a redaction is added. A clip
+    counts as kept or thrown back only if it still is. The time spent
+    counts either way.
+    """
     result = Usefulness()
     times: list[float] = []
     for bait in baits:
@@ -156,7 +162,12 @@ def usefulness(baits: list[Bait]) -> Usefulness:
         events = workspace.load(path, list[ReviewEvent])
         if not events:
             continue
-        latest = {event.clip_id: event for event in sorted(events, key=lambda e: e.at)}
+        now = {item.spec.id: item.status for item in load_drafts(bait.id)}
+        latest = {
+            event.clip_id: event
+            for event in sorted(events, key=lambda e: e.at)
+            if now.get(event.clip_id) == event.decision
+        }
         result.calls += 1
         result.recording_minutes += bait.duration / 60
         result.decided += len(latest)

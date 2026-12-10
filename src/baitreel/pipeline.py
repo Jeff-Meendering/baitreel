@@ -239,6 +239,14 @@ def run(
                         drafts[n] = before  # keeps its keeper or throwback status
                         report(label, 1.0, "unchanged")
                         continue
+                    if before.status == "throwback":
+                        # A person threw this one back. It is brought up to date
+                        # but stays out of the queue, and is only rendered if
+                        # they put it back.
+                        item.status, item.stage = "throwback", ""
+                        workspace.save(saved, item)
+                        report(label, 1.0, "thrown back")
+                        continue
                     if before.status == "keeper":
                         mine = drafting.in_window(before, redactions)
                         if not drafting.covers_more(mine, before.redactions):

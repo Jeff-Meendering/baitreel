@@ -468,9 +468,11 @@ class Room:
             if speakers:  # tags are on for this clip: lines it grows into get theirs too
                 speakers = {**loaded.speakers, **speakers}
             try:
+                # The length limits are for a person's trims. A clip that keeps
+                # its window (Baitreel's own may be very short) is not held to them.
                 new = drafting.rebuild(
                     old, loaded.bait, loaded.transcript, loaded.redactions, card, window, speakers,
-                    preset=preset,
+                    limits=window is not None, preset=preset,
                 )  # fmt: skip
             except drafting.WindowError as error:
                 raise Refused(str(error), 400) from error
