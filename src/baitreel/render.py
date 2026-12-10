@@ -154,4 +154,12 @@ def render_draft(
     draft.spec.envelope = audio.envelope(track, draft.spec.fps)
     draft.stage = stage_fingerprint()
     wav = audio.write_wav(folder / "audio.wav", track)
-    return renderer.render(draft, wav, folder / "clip.mp4", on_progress)
+    # Render beside the old clip and swap at the end, so a clip that is being
+    # played or checked is never half-written.
+    unfinished = folder / "clip.rendering.mp4"
+    try:
+        renderer.render(draft, wav, unfinished, on_progress)
+        unfinished.replace(folder / "clip.mp4")
+    finally:
+        unfinished.unlink(missing_ok=True)
+    return folder / "clip.mp4"

@@ -142,3 +142,31 @@ def test_standalone_charts_use_plain_colors_and_other_files_are_left_alone(home,
     assert (charts / "my-own-figure.svg").exists()
     assert "var(" not in (charts / "spotters.svg").read_text()
     assert "var(--s1" in path.read_text()  # the page still switches colors for dark mode
+
+
+def test_details_bleeped_by_hand_in_the_redaction_room_are_masked_in_quotes(home, bait):
+    from baitreel.models import RedactionEdits
+    from baitreel.redact import manual
+
+    bait, transcript = _setup(home, bait)
+    line = transcript.segments[1]  # "Oh hello dear, let me turn down the radio."
+    edits = RedactionEdits(added=[manual(line, 7, 7, "address")])
+    workspace.save(workspace.bait_dir(bait.id) / "redaction_edits.json", edits)
+    call = evaluate.gather(bait, models=[])
+    quote = evaluate._masked_quote(call, evaluate.Span("x", 0.0, 999.0), call.marks)
+    assert "radio" not in quote
+
+
+def test_a_spotter_never_reads_a_word_a_person_bleeped_by_hand(home, bait):
+    from baitreel.models import RedactionEdits
+    from baitreel.redact import manual
+
+    bait, transcript = _setup(home, bait)
+    line = transcript.segments[2]  # "Do not tell anyone about this call, not even your family."
+    edits = RedactionEdits(added=[manual(line, 10, 10, "name")])  # "family."
+    workspace.save(workspace.bait_dir(bait.id) / "redaction_edits.json", edits)
+    call = evaluate.gather(bait, models=[])
+    saved = "".join(p.read_text() for p in (workspace.bait_dir(bait.id) / "runs").glob("*.json"))
+    assert "family" not in saved and "[name]" in saved
+    # Scoring still measures the rules alone: the hand-made redaction is not the tool's work.
+    assert all(r.source == "rule" for r in call.redactions)
