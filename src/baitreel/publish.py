@@ -19,7 +19,7 @@ from pathlib import Path
 
 from . import __version__, workspace
 from .fieldguide import Tactic
-from .models import Bait, Draft, Passport
+from .models import Bait, Draft, LeakReport, Passport, ReviewEvent
 
 DEMO_NOTE = "Scripted demo call. Not a real recording."
 
@@ -52,24 +52,44 @@ def credits(bait: Bait, tactic: Tactic) -> str:
     )
 
 
-def publish(bait: Bait, draft: Draft, tactic: Tactic, approved_by: str) -> Path:
+class NotReady(ValueError):
+    """The clip may not be published yet. The message says why, for the person."""
+
+
+def publish(
+    bait: Bait,
+    draft: Draft,
+    tactic: Tactic,
+    approved_by: str,
+    leak: LeakReport | None = None,
+    approved_in: str = "terminal",
+) -> Path:
     """Write the publish kit for an approved clip. Returns the kit's folder.
 
-    Only ``review.py`` calls this, and only after a person has played the clip
-    and chosen to keep it.
+    Only the two review paths call this (``review.py`` in the terminal and
+    the web app's Keep button), and only after a person has played the clip
+    and chosen to keep it. It refuses a clip whose leak check found
+    something that nobody has looked at.
     """
     if not approved_by.strip():
         raise ValueError("A clip cannot be published without a named person approving it.")
     video = workspace.catch_dir(bait.id, draft.spec.id) / "clip.mp4"
+    if leak is not None and not leak.clear:
+        raise NotReady("The leak check heard something in this clip that nobody has looked at.")
     kit = workspace.export_dir(bait.id, draft.spec.id)
     kit.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(video, kit / "clip.mp4")
+    # Hash the copy that ships, so the record describes exactly that file.
+    shipped = hashlib.sha256((kit / "clip.mp4").read_bytes()).hexdigest()
+    if leak is not None and leak.clip_sha256 != shipped:
+        shutil.rmtree(kit)
+        raise NotReady("The clip changed after its leak check.")
     (kit / "caption.txt").write_text(caption(bait, tactic), encoding="utf-8")
     (kit / "credits.txt").write_text(credits(bait, tactic), encoding="utf-8")
     passport = Passport(
         baitreel_version=__version__,
         clip_id=draft.spec.id,
-        clip_sha256=hashlib.sha256(video.read_bytes()).hexdigest(),
+        clip_sha256=shipped,
         bait_id=bait.id,
         source_kind=bait.kind,
         source_sha256=bait.source_sha256,
@@ -80,8 +100,27 @@ def publish(bait: Bait, draft: Draft, tactic: Tactic, approved_by: str) -> Path:
         field_guide_card_status=tactic.status,
         spotter=draft.flag.spotter,
         redactions=dict(Counter(r.kind for r in draft.redactions)),
+        redactions_added_by_hand=sum(r.source == "manual" for r in draft.redactions),
+        leak_check=leak.state if leak is not None else "not run",
+        leak_findings_dismissed=len(leak.findings) if leak is not None and leak.dismissed_by else 0,
+        edited_by_hand=draft.edited,
+        approved_in=approved_in,
         approved_by=approved_by.strip(),
         approved_at=datetime.now(UTC),
     )
     workspace.save(kit / "passport.json", passport)
     return kit
+
+
+def log_decision(bait_id: str, clip_id: str, decision: str, seconds: float, where: str) -> None:
+    """Note a keep or a throw back, and how long the person took, for the eval report.
+
+    The log holds clip ids, decisions and times. No words from the call.
+    """
+    path = workspace.bait_dir(bait_id) / "review_log.json"
+    events = workspace.load(path, list[ReviewEvent]) if path.exists() else []
+    events.append(
+        ReviewEvent(clip_id=clip_id, decision=decision, at=datetime.now(UTC),
+                    seconds=round(max(seconds, 0.0), 1), where=where)
+    )  # fmt: skip
+    workspace.save(path, events)

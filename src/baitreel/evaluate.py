@@ -31,7 +31,7 @@ from .fieldguide import guide
 from .labels import DetailMark, Labels, demo_answer_key, load_all
 from .labels import save as save_labels
 from .models import Bait, Redaction, Run, SourceKind, Transcript
-from .pipeline import Report, _quiet, lines_for_model
+from .pipeline import Report, _quiet, lines_for_model, load_edits
 from .scoring import (
     RedactionTally,
     Span,
@@ -209,7 +209,11 @@ def gather(
     others = [lab for lab in finished if lab is not first and lab.source != "demo-script"]
 
     redactions, redaction_from = _redactions(bait, transcript)
-    lines = lines_for_model(transcript, redactions)
+    # Scoring uses the rules' own redactions. What a spotter reads is masked
+    # with everything in force, hand-made redactions included: a model must
+    # never be shown a detail a person bleeped.
+    in_force = redact.apply_edits(redactions, load_edits(bait.id), transcript.segments)
+    lines = lines_for_model(transcript, in_force)
     cards = guide()
     runs = {r.id: r for r in spot.saved_runs(folder)}
     wanted = [("keywords", None)] + [("local", model) for model in models]
@@ -225,6 +229,12 @@ def gather(
     current = spot.lines_fingerprint(lines)
     usable = sorted((r for r in runs.values() if r.lines == current), key=lambda r: r.created_at)
     marks = [mark for labels in everyone for mark in labels.details]
+    # Details a person bleeped by hand in the Redaction Room are not the
+    # tool's work, so they are not scored, but they are personal: mask them.
+    marks += [
+        DetailMark(start=added.start, end=added.end, kind="other")
+        for added in load_edits(bait.id).added
+    ]
     return Call(bait, transcript, first, others, redactions, redaction_from, usable, marks)
 
 

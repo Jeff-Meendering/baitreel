@@ -55,6 +55,7 @@ uv run pytest                            # tests (about 20 seconds)
 uv run ruff check . && uv run ruff format --check .
 python3 scripts/check_repo_hygiene.py    # no media, no secrets
 uv run baitreel guide --check            # validate the Field Guide
+(cd frontend && npm ci && npm run check && npm run build)   # only if you changed frontend/
 ```
 
 When you run the pipeline yourself, set `BAITREEL_HOME` to a temporary
@@ -87,6 +88,17 @@ scores the demo against the answer key in its script.
   by opening the page in a real browser, and quote only what the page says.
 - **Redaction errs toward over-bleeping.** Do not loosen a rule to make a
   demo clip nicer. Add a test for anything you change in `redact.py`.
+- **The Cutting Room's built page is committed.** `frontend/` is the source
+  and `src/baitreel/web/static/` is the build. CI rebuilds and fails if they
+  differ, so rebuild after any change to `frontend/`.
+- **Do not press Keep, even on the demo.** To check the web app, drive it
+  with Playwright up to the point where Keep unlocks, and stop. Test
+  `Room.keep` in Python the way `tests/test_room.py` does. The rules live in
+  `web/room.py`; the page only shows what the server decides.
+- **The leak check needs the speech model**, so tests cover `leakcheck.scan`
+  on made-up transcripts and stub out the listening. Check it end to end on
+  the demo by removing a redaction in the Redaction Room: the clip that plays
+  it must come back with a finding.
 
 ## What the maintainer prefers
 

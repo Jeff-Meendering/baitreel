@@ -37,8 +37,8 @@ web app is being built.
 ## How a recording becomes a clip
 
 ```
-recording ──▶ transcribe ──▶ redact ──▶ spot flags ──▶ draft clips ──▶ human review ──▶ render ──▶ leak check ──▶ publish kit
-  (local)      (local)       (local)    (redacted       (local)        (required)      (local)     (local)        (a folder)
+recording ──▶ transcribe ──▶ redact ──▶ spot flags ──▶ draft clips ──▶ render ──▶ leak check ──▶ human review ──▶ publish kit
+  (local)      (local)       (local)    (redacted       (local)        (local)     (local)        (required)      (a folder)
                                          text only)
 ```
 
@@ -185,6 +185,29 @@ maintainer can add more calls without help.
 
 **Done when:** a full call can be reviewed and exported without touching the
 terminal after launch.
+
+### What changed while building it
+
+- **The play-through is checked by the server, not the page.** The player
+  reports its position about once a second and `playgate.py` decides whether
+  that adds up to a full listen in real time, at normal speed, with the sound
+  on. A new render must be played again.
+- **Trims are made of words, not seconds.** A clip plays from one word to
+  another, and the edges never cut a redacted run in half or play a word the
+  captions do not show.
+- **The tactic label and the advice card are one choice.** Each Field Guide
+  card has one counter-move, so changing the tactic changes the advice with
+  it. Nothing lets a person type advice.
+- **The leak check also runs from the command line**, after rendering, and
+  the terminal review respects it.
+- **A redaction added by hand can take a keeper back.** If an approved clip
+  would play a detail that was just bleeped, its publish kit is removed and
+  it returns to the queue.
+- **The labeling page stayed separate.** Folding it into the Cutting Room
+  would have put the tool's flags one click away from a labeler who is
+  supposed to be blind to them.
+- **Review decisions are logged** (clip, decision, seconds taken), ready for
+  the usefulness numbers in the evaluation report.
 
 ## Milestone 4: Polish and v0.1.0
 

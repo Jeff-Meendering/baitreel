@@ -88,6 +88,26 @@ class Redaction(BaseModel):
     # The original words. Kept only in the local working folder so a human can
     # check the redaction. Never copied into a clip, a prompt or a publish kit.
     original: str
+    # "rule" if Baitreel found it, "manual" if a person added it in the Redaction Room.
+    source: Literal["rule", "manual"] = "rule"
+
+    @property
+    def key(self) -> str:
+        """Names this redaction within its bait: the line and the words it covers."""
+        return f"{self.segment}:{self.first_word}-{self.last_word}"
+
+
+class RedactionEdits(BaseModel):
+    """What a person changed in the Redaction Room. Saved as ``redaction_edits.json``.
+
+    Edits refer to words by position, so they only make sense for the
+    transcript they were made on. They are discarded if the call is
+    transcribed again.
+    """
+
+    added: list[Redaction] = Field(default_factory=list)  # details Baitreel missed
+    removed: list[str] = Field(default_factory=list)  # keys a person said are not personal
+    checked: list[str] = Field(default_factory=list)  # keys a person has confirmed
 
 
 # --- Flags ------------------------------------------------------------------
@@ -188,6 +208,21 @@ class ClipSpec(BaseModel):
     envelope: list[float] = Field(default_factory=list)  # loudness per frame, 0..1
 
 
+class WordRef(BaseModel):
+    """One word of the transcript: a line and a position in it."""
+
+    segment: int
+    word: int
+
+
+class Window(BaseModel):
+    """Which words of the call a clip plays: where it starts, where the quote starts, and the end."""
+
+    first: WordRef
+    quote: WordRef
+    last: WordRef
+
+
 class Draft(BaseModel):
     """A catch: a clip spec plus the audit trail behind it."""
 
@@ -200,7 +235,63 @@ class Draft(BaseModel):
     redactions: list[Redaction] = Field(default_factory=list)
     card_status: str = "draft"
     status: Literal["draft", "keeper", "throwback"] = "draft"
-    stage: str = ""  # fingerprint of the stage page that rendered clip.mp4
+    stage: str = ""  # fingerprint of the stage page that rendered clip.mp4; empty if not rendered
+    window: Window | None = None  # None only for drafts made before Milestone 3
+    # True once a person has trimmed it, changed its card, or drafted it by
+    # hand. Cutting the call again keeps edited drafts instead of redoing them.
+    edited: bool = False
+
+
+# --- Leak check -----------------------------------------------------------------
+
+
+class LeakFinding(BaseModel):
+    """Something in a finished clip that sounds like a personal detail."""
+
+    kind: str  # a redaction kind, such as "name" or "number"
+    at: float  # seconds into the clip
+    # What was heard. Like a redaction's original words, this stays in the
+    # working folder and is shown only to the person reviewing the clip.
+    heard: str
+    reason: Literal["sounds like a personal detail", "was redacted elsewhere in this call"]
+
+
+class LeakReport(BaseModel):
+    """The result of transcribing a rendered clip again and scanning it. Saved as ``leak.json``."""
+
+    clip_sha256: str
+    speech_model: str
+    checked_at: datetime
+    findings: list[LeakFinding] = Field(default_factory=list)
+    # What the speech model heard in the clip, kept so the clip can be scanned
+    # again, without listening again, when the call's redactions change.
+    heard: Transcript | None = None
+    # A fingerprint of what the scan was looking for: the details redacted in
+    # the call and the allow list. If it no longer matches, the scan is stale.
+    looked_for: str = ""
+    # Set when a person has listened and says the findings are not personal details.
+    dismissed_by: str = ""
+
+    @property
+    def state(self) -> Literal["passed", "found", "dismissed"]:
+        if not self.findings:
+            return "passed"
+        return "dismissed" if self.dismissed_by else "found"
+
+    @property
+    def clear(self) -> bool:
+        """May a clip with this report be approved?"""
+        return self.state != "found"
+
+
+class ReviewEvent(BaseModel):
+    """One decision a person made about a clip. Saved in ``review_log.json`` for the eval report."""
+
+    clip_id: str
+    decision: Literal["keeper", "throwback"]
+    at: datetime
+    seconds: float  # from first playing the clip to deciding
+    where: Literal["terminal", "web app"]
 
 
 class Passport(BaseModel):
@@ -219,6 +310,12 @@ class Passport(BaseModel):
     field_guide_card_status: str
     spotter: str
     redactions: dict[str, int]
+    redactions_added_by_hand: int = 0
+    # "passed", or "dismissed" when a person listened and overruled the check's findings.
+    leak_check: Literal["passed", "dismissed", "not run"] = "not run"
+    leak_findings_dismissed: int = 0
+    edited_by_hand: bool = False
+    approved_in: Literal["terminal", "web app"] = "terminal"
     approved_by: str
     approved_at: datetime
     statement: str = "A person played this clip in full and approved it for publication."
