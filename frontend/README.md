@@ -59,7 +59,7 @@ reload the page.
 
 ## Rules for this folder
 
-These come from the project's four promises (see `CLAUDE.md`).
+These come from the project's four promises (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 - **The page never approves anything.** Keep is one button and one key, and
   both only ask the server. The server refuses unless a person played the

@@ -124,10 +124,13 @@ export interface Gate {
   remaining?: number;
 }
 
+export type Preset = "standard" | "large-print";
+
 export interface Catch {
   id: string;
   status: Status;
   edited: boolean;
+  preset: Preset;
   tactic: Tactic;
   card_status: string;
   duration: number;
@@ -249,7 +252,7 @@ export const api = {
     call<Catch>("POST", `${bait(baitId)}/catches`, { flag }),
   draftFromWords: (baitId: string, window: ClipWindow, tactic: string) =>
     call<Catch>("POST", `${bait(baitId)}/catches`, { window, tactic }),
-  edit: (baitId: string, clipId: string, change: { window?: ClipWindow; tactic?: string }) =>
+  edit: (baitId: string, clipId: string, change: { window?: ClipWindow; tactic?: string; preset?: Preset }) =>
     call<Catch>("PUT", clip(baitId, clipId), change),
   redact: (baitId: string, changes: RedactionChanges) =>
     call<{ rebuilt: string[]; taken_back: string[]; set_aside?: string[] }>(

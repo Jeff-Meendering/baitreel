@@ -19,6 +19,7 @@ the report can be shared.
 from __future__ import annotations
 
 import json
+import statistics
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -30,8 +31,8 @@ from . import __version__, demo, redact, spot, workspace
 from .fieldguide import guide
 from .labels import DetailMark, Labels, demo_answer_key, load_all
 from .labels import save as save_labels
-from .models import Bait, Redaction, Run, SourceKind, Transcript
-from .pipeline import Report, _quiet, lines_for_model, load_edits
+from .models import Bait, Redaction, ReviewEvent, Run, SourceKind, Transcript
+from .pipeline import Report, _quiet, lines_for_model, load_drafts, load_edits
 from .scoring import (
     RedactionTally,
     Span,
@@ -130,6 +131,63 @@ class Example(BaseModel):
     quote: str  # masked: Baitreel's redactions and every hand-marked detail
 
 
+class Usefulness(BaseModel):
+    """How the drafts fared when a person reviewed them. Counts and times only."""
+
+    calls: int = 0  # calls with at least one decision
+    decided: int = 0  # clips kept or thrown back (the latest decision for each)
+    kept: int = 0
+    thrown_back: int = 0
+    kept_share: float | None = None
+    median_seconds: float | None = None  # from first playing a clip to deciding
+    review_minutes: float = 0.0  # all decisions, including ones later changed
+    recording_minutes: float = 0.0  # length of the calls that were reviewed
+    review_minutes_per_hour: float | None = None  # of recording
+
+
+def usefulness(baits: list[Bait]) -> Usefulness:
+    """Read each bait's review log: what share of drafts people kept, and how long it took.
+
+    The log only grows, but a decision can be undone: a clip is put back in
+    the queue, or a keeper is taken back when a redaction is added. A clip
+    counts as kept or thrown back only if it still is. The time spent
+    counts either way.
+    """
+    result = Usefulness()
+    times: list[float] = []
+    for bait in baits:
+        path = workspace.bait_dir(bait.id) / "review_log.json"
+        if not path.exists():
+            continue
+        events = workspace.load(path, list[ReviewEvent])
+        if not events:
+            continue
+        now = {item.spec.id: item.status for item in load_drafts(bait.id)}
+        latest = {
+            event.clip_id: event
+            for event in sorted(events, key=lambda e: e.at)
+            if now.get(event.clip_id) == event.decision
+        }
+        result.calls += 1
+        result.recording_minutes += bait.duration / 60
+        result.decided += len(latest)
+        result.kept += sum(e.decision == "keeper" for e in latest.values())
+        result.thrown_back += sum(e.decision == "throwback" for e in latest.values())
+        result.review_minutes += sum(e.seconds for e in events) / 60
+        times += [e.seconds for e in events if e.seconds > 0]
+    if result.decided:
+        result.kept_share = result.kept / result.decided
+    if times:
+        result.median_seconds = round(statistics.median(times), 1)
+    if result.recording_minutes:
+        result.review_minutes_per_hour = round(
+            result.review_minutes / (result.recording_minutes / 60), 1
+        )
+    result.review_minutes = round(result.review_minutes, 1)
+    result.recording_minutes = round(result.recording_minutes, 1)
+    return result
+
+
 class Evaluation(BaseModel):
     generated_at: datetime
     baitreel_version: str
@@ -139,6 +197,7 @@ class Evaluation(BaseModel):
     systems: list[SystemResult]
     redaction: RedactionResult
     examples: list[Example]
+    usefulness: Usefulness = Field(default_factory=Usefulness)
     notes: list[str] = Field(default_factory=list)
 
 
@@ -387,6 +446,7 @@ def evaluate(calls: list[Call], notes: list[str] | None = None) -> Evaluation:
             calls=sum(1 for c in calls if c.reference.details),
         ),
         examples=trimmed,
+        usefulness=usefulness([call.bait for call in calls]),
         notes=list(notes or []),
     )
 

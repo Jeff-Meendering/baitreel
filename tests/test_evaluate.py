@@ -170,3 +170,49 @@ def test_a_spotter_never_reads_a_word_a_person_bleeped_by_hand(home, bait):
     assert "family" not in saved and "[name]" in saved
     # Scoring still measures the rules alone: the hand-made redaction is not the tool's work.
     assert all(r.source == "rule" for r in call.redactions)
+
+
+def test_usefulness_counts_what_people_kept_and_how_long_it_took(home, bait):
+    from baitreel import publish
+
+    bait, _ = _setup(home, bait)
+    call = evaluate.gather(bait, models=[])
+    nothing = evaluate.evaluate([call])
+    assert nothing.usefulness.decided == 0 and nothing.usefulness.kept_share is None
+    assert "Nobody has kept or thrown back" in report.build(nothing)[0]
+
+    publish.log_decision(bait.id, "01-the-badge", "throwback", 20.0, "web app")
+    publish.log_decision(bait.id, "01-the-badge", "keeper", 40.0, "web app")  # reopened, then kept
+    publish.log_decision(bait.id, "02-the-hush", "throwback", 60.0, "terminal")
+    # Nothing counts until the clips on disk agree with the log.
+    assert evaluate.evaluate([call]).usefulness.decided == 0
+    _clip(bait, "01-the-badge", "keeper")
+    _clip(bait, "02-the-hush", "throwback")
+    use = evaluate.evaluate([call]).usefulness
+    assert (use.decided, use.kept, use.thrown_back) == (2, 1, 1)
+    assert use.kept_share == 0.5 and use.median_seconds == 40.0
+    assert use.review_minutes == 2.0  # every decision's time counts, changed or not
+    assert use.review_minutes_per_hour == 60.0  # two minutes of review for a two-minute call
+    page = report.build(evaluate.evaluate([call]))[0]
+    assert "Drafts kept" in page and "50%" in page
+
+    # A keeper taken back (by a new redaction, say) is no longer a kept draft.
+    _clip(bait, "01-the-badge", "draft")
+    after = evaluate.evaluate([call]).usefulness
+    assert (after.decided, after.kept, after.thrown_back) == (1, 0, 1)
+    assert after.review_minutes == 2.0  # the time was still spent
+
+
+def _clip(bait, clip_id: str, status: str) -> None:
+    """Leave a clip on disk in a given state, as the review would."""
+    from baitreel import draft
+    from baitreel.fieldguide import guide
+    from baitreel.models import Flag
+
+    transcript = make_transcript(*LINES)
+    line = transcript.segments[2]
+    flag = Flag(id=f"x@{clip_id}", tactic="the-hush", first_segment=2, last_segment=2,
+                start=line.start, end=line.end, quote="", spotter="test")  # fmt: skip
+    item = draft.build(bait, transcript, [], flag, guide()["the-hush"], 1)
+    item.spec.id, item.status = clip_id, status
+    workspace.save(workspace.catch_dir(bait.id, clip_id) / "draft.json", item)

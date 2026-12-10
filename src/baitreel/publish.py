@@ -104,6 +104,7 @@ def publish(
         leak_check=leak.state if leak is not None else "not run",
         leak_findings_dismissed=len(leak.findings) if leak is not None and leak.dismissed_by else 0,
         edited_by_hand=draft.edited,
+        preset=draft.spec.preset,
         approved_in=approved_in,
         approved_by=approved_by.strip(),
         approved_at=datetime.now(UTC),

@@ -32,6 +32,12 @@ PAD_BEFORE = 0.12
 PAD_AFTER = 0.18
 
 DIGIT_WORDS = {"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"}
+# Numbers are often read out in pairs: "fifty five, fifty five, zero one, forty two".
+TEENS = {
+    "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+    "eighteen", "nineteen",
+}  # fmt: skip
+TENS = {"twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"}
 # Count toward a run only when surrounded by stronger evidence.
 WEAK = {"a", "i", "o", "oh", "double", "triple", "dash", "hyphen"}
 # A lone number followed by one of these is a quantity, not an identifier.
@@ -113,6 +119,12 @@ def _classify(text: str) -> tuple[str, int, int]:
         return "strong", sum(c.isdigit() for c in core), 0
     if low in DIGIT_WORDS:
         return "strong", 1, 0
+    if low in TEENS:
+        return "strong", 2, 0
+    if low in TENS:
+        # Counted as one digit: "fifty five" is two digits, and a bare "fifty"
+        # is under-counted on purpose so ordinary quantities stay below the line.
+        return "strong", 1, 0
     if low in WEAK:
         return "weak", 1 if low in {"o", "oh"} else 0, 1 if low in {"a", "i"} else 0
     if len(core) == 1 and core.isalpha():
@@ -153,6 +165,17 @@ def _code_runs(segment: Segment) -> list[tuple[int, int, RedactionKind]]:
                 continue
             if re.fullmatch(r"(19|20)\d\d", core):  # a year
                 continue
+        said = [_core(w.text).lower() for w in segment.words[first : last + 1]]
+        if any(w in TEENS or w in TENS for w in said) and all(
+            w in DIGIT_WORDS or w in TEENS or w in TENS or w in WEAK for w in said
+        ):
+            # Number words alone: "ten fifteen" is a time and "twenty four" a
+            # quantity, and "nineteen eighty four" is a year. A code read out
+            # in pairs runs longer than that.
+            if count <= 2:
+                continue
+            if count == 3 and said[0] in {"nineteen", "twenty"} and said[1] in TENS:
+                continue
         kind: RedactionKind | None = None
         if digits >= 4:
             kind = "number"
@@ -192,19 +215,157 @@ def _name_finder():
         raise RuntimeError("The spaCy model en_core_web_sm is missing. Run: uv sync") from error
 
 
+# Ordinary words that are also people's names. A Field Guide card that
+# happens to use one ("you will", "you may", "cash") must not stop a person
+# called Will, May or Cash from being redacted.
+ALSO_NAMES = frozenset(
+    [
+        "will",
+        "may",
+        "mark",
+        "grace",
+        "hope",
+        "faith",
+        "joy",
+        "rose",
+        "bill",
+        "frank",
+        "pat",
+        "sue",
+        "art",
+        "dawn",
+        "june",
+        "april",
+        "august",
+        "iris",
+        "ivy",
+        "jack",
+        "rob",
+        "don",
+        "ray",
+        "gene",
+        "holly",
+        "amber",
+        "crystal",
+        "penny",
+        "sandy",
+        "rusty",
+        "cash",
+        "rich",
+        "miles",
+        "drew",
+        "chuck",
+        "josh",
+        "skip",
+        "lance",
+        "pierce",
+        "wade",
+        "dean",
+        "earl",
+        "duke",
+        "king",
+        "prince",
+        "bishop",
+        "baker",
+        "cook",
+        "smith",
+        "brown",
+        "white",
+        "green",
+        "black",
+        "young",
+        "long",
+        "bell",
+        "hill",
+        "woods",
+        "rivers",
+        "banks",
+        "major",
+        "sterling",
+        "victor",
+        "guy",
+        "jay",
+        "bob",
+        "carol",
+        "angel",
+        "summer",
+        "autumn",
+        "olive",
+        "ruby",
+        "pearl",
+        "jade",
+        "jasmine",
+        "lily",
+        "daisy",
+        "violet",
+        "heather",
+        "robin",
+        "merry",
+        "christian",
+        "chance",
+        "trip",
+        "trey",
+        "ace",
+        "buck",
+        "buddy",
+        "sonny",
+        "dick",
+        "harry",
+        "nick",
+        "tony",
+        "andy",
+        "ben",
+        "dan",
+        "sam",
+        "tom",
+        "tim",
+        "jim",
+        "joe",
+        "max",
+        "rex",
+        "roy",
+        "lee",
+        "kay",
+        "dee",
+        "bea",
+        "eve",
+        "fern",
+        "page",
+        "paige",
+        "reed",
+        "read",
+        "wells",
+        "ford",
+        "price",
+        "case",
+        "hunt",
+        "park",
+        "lane",
+        "stone",
+        "field",
+        "fields",
+        "love",
+        "best",
+        "day",
+        "winter",
+    ]
+)
+
+
 @cache
 def _domain_words() -> frozenset[str]:
     """Words the Field Guide itself uses, such as "gift" and "card".
 
     The name finder sometimes mistakes a capitalized "Gift" for a person.
-    Words that describe scam tactics are never treated as names.
+    Words that describe scam tactics are never treated as names, except the
+    ones that really are names too (see ``ALSO_NAMES``).
     """
     from .fieldguide import guide
 
     text = " ".join(
         " ".join([t.name, t.plain_label, t.description, *t.sounds_like]) for t in guide().values()
     )
-    return frozenset(re.findall(r"[a-z']+", text.lower()))
+    return frozenset(re.findall(r"[a-z']+", text.lower())) - ALSO_NAMES
 
 
 def _is_name_word(text: str) -> bool:

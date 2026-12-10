@@ -409,3 +409,43 @@ def test_asking_for_a_clip_again_while_it_is_being_worked_on_is_not_lost():
     jobs.close()
     assert passes == ["01-clip", "01-clip"]
     assert jobs.state("bait", "01-clip")["state"] == "idle"
+
+
+def test_a_clip_can_be_switched_to_large_print_and_must_be_played_again(room):
+    play_through(room)
+    edited = room.edit(room.bait_id, room.clip_id, preset="large-print")
+    assert edited["preset"] == "large-print" and edited["spec"]["preset"] == "large-print"
+    assert edited["render"]["state"] == "waiting"
+    assert room.jobs.asked == [(room.bait_id, room.clip_id)]
+    pretend_rendered(room.bait_id, room.clip_id, take=2)
+    with pytest.raises(Refused, match="all the way through"):
+        room.keep(room.bait_id, room.clip_id, "Jo Reviewer")
+    play_through(room)
+    room.keep(room.bait_id, room.clip_id, "Jo Reviewer")
+    passport = (workspace.export_dir(room.bait_id, room.clip_id) / "passport.json").read_text()
+    assert '"preset": "large-print"' in passport
+
+
+def test_changing_the_card_or_text_size_of_a_very_short_clip_is_not_a_trim(room):
+    """Baitreel's own draft of a one-word line is shorter than a person's trim may be."""
+    from baitreel import draft
+    from baitreel.models import Flag, Transcript
+    from baitreel.models import Window as W
+
+    transcript = workspace.load(workspace.bait_dir(room.bait_id) / "transcript.json", Transcript)
+    window = W.model_validate(
+        {"first": {"segment": 4, "word": 0}, "quote": {"segment": 4, "word": 0},
+         "last": {"segment": 4, "word": 0}}
+    )  # fmt: skip
+    line = transcript.segments[4]
+    flag = Flag(id="the-scare@4", tactic="the-scare", first_segment=4, last_segment=4,
+                start=line.start, end=line.end, quote="Now", spotter="test")  # fmt: skip
+    short = draft.assemble(
+        room.load(room.bait_id).bait, transcript, [], flag, GUIDE["the-scare"], "07-the-scare",
+        window, limits=False,
+    )  # fmt: skip
+    workspace.save(workspace.catch_dir(room.bait_id, short.spec.id) / "draft.json", short)
+    assert room.edit(room.bait_id, "07-the-scare", preset="large-print")["preset"] == "large-print"
+    assert room.edit(room.bait_id, "07-the-scare", tactic="the-hush")["tactic"]["id"] == "the-hush"
+    with pytest.raises(Refused, match="too short"):  # an actual trim is still held to the limit
+        room.edit(room.bait_id, "07-the-scare", window=window)

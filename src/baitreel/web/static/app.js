@@ -819,6 +819,108 @@
     }
   };
 
+  // src/print.ts
+  var PRESETS = [
+    {
+      id: "standard",
+      name: "Standard",
+      about: "About 12 words on screen at a time. The usual pace."
+    },
+    {
+      id: "large-print",
+      name: "Large print",
+      about: "Bigger words, no more than about 7 at a time, and longer to read the advice. The clip runs a few seconds longer."
+    }
+  ];
+  var PrintSize = class {
+    constructor(room) {
+      this.room = room;
+    }
+    room;
+    root = h("div", { class: "cards" });
+    item = null;
+    chosen = "standard";
+    forClip = "";
+    sending = false;
+    show(item) {
+      const key = `${item.id}|${item.preset}`;
+      if (key !== this.forClip) {
+        this.forClip = key;
+        this.chosen = item.preset;
+      }
+      this.item = item;
+      this.build();
+    }
+    build() {
+      const item = this.item;
+      if (item === null) return;
+      const locked = item.status !== "draft";
+      const picks = h("div", { class: "picks", role: "radiogroup", "aria-label": "Text size" });
+      for (const preset of PRESETS) {
+        picks.append(
+          h(
+            "button",
+            {
+              type: "button",
+              role: "radio",
+              class: preset.id === item.preset ? "pick current" : "pick",
+              "aria-checked": String(preset.id === this.chosen),
+              "data-fk": `print-${preset.id}`,
+              onclick: () => {
+                this.chosen = preset.id;
+                this.build();
+              }
+            },
+            preset.name
+          )
+        );
+      }
+      const chosen = PRESETS.find((preset) => preset.id === this.chosen) ?? PRESETS[0];
+      const isCurrent = chosen.id === item.preset;
+      redraw(
+        this.root,
+        h(
+          "p",
+          { class: "hint" },
+          "Large print is made for older viewers and small screens. The recording and the advice stay the same."
+        ),
+        picks,
+        h("p", {}, chosen.about),
+        h(
+          "div",
+          { class: "row wrap" },
+          h(
+            "button",
+            {
+              type: "button",
+              class: "primary",
+              "data-fk": "apply-print",
+              disabled: isCurrent || this.sending || locked,
+              onclick: () => void this.apply(chosen.id)
+            },
+            this.sending ? "Changing the text size" : isCurrent ? "The clip uses this size" : `Use ${chosen.name.toLowerCase()}`
+          ),
+          !isCurrent && !locked ? h("p", { class: "hint grow" }, "The clip is rendered again and must be played through again.") : null
+        )
+      );
+    }
+    async apply(preset) {
+      const item = this.item;
+      if (item === null || this.sending) return;
+      this.sending = true;
+      this.build();
+      try {
+        const next = await api.edit(this.room.detail.bait.id, item.id, { preset });
+        this.sending = false;
+        this.room.replace(next, "trim");
+      } catch (error) {
+        this.sending = false;
+        this.build();
+        fail(error);
+      }
+    }
+  };
+
   // src/words.ts
   var SPEAKERS = { scammer: "Scammer", target: "Scambaiter" };
   var Words = class _Words {
@@ -1334,12 +1436,27 @@
         h("summary", { "data-fk": "open-card" }, "Change the Field Guide card"),
         this.cards.root
       );
+      this.print = new PrintSize(room);
+      this.printBox = h(
+        "details",
+        { class: "edit" },
+        h("summary", { "data-fk": "open-print" }, "Change the text size"),
+        this.print.root
+      );
       this.trimBox.addEventListener("toggle", () => this.editors());
       this.cardBox.addEventListener("toggle", () => this.editors());
+      this.printBox.addEventListener("toggle", () => this.editors());
       this.root.append(
         this.head,
         this.decision.root,
-        h("section", { class: "editing", "aria-label": "Edit this catch" }, this.locked, this.trimBox, this.cardBox)
+        h(
+          "section",
+          { class: "editing", "aria-label": "Edit this catch" },
+          this.locked,
+          this.trimBox,
+          this.cardBox,
+          this.printBox
+        )
       );
     }
     room;
@@ -1348,8 +1465,10 @@
     head = h("header", { class: "catch-head" });
     trim;
     cards;
+    print;
     trimBox;
     cardBox;
+    printBox;
     locked = h("p", { class: "hint", hidden: true }, "Put this catch back in the queue to change it.");
     headKey = "";
     show(item) {
@@ -1363,10 +1482,11 @@
       if (item === null) return;
       if (this.trimBox.open) this.trim.show(item);
       if (this.cardBox.open) this.cards.show(item);
+      if (this.printBox.open) this.print.show(item);
     }
     drawHead(item) {
       const { bait: bait2 } = this.room.detail;
-      const key = JSON.stringify([item.id, item.tactic, item.card_status, item.edited, item.play_start, item.play_end, item.duration]);
+      const key = JSON.stringify([item.id, item.tactic, item.card_status, item.edited, item.preset, item.play_start, item.play_end, item.duration]);
       if (key === this.headKey) return;
       this.headKey = key;
       const tags = [];
@@ -1383,6 +1503,7 @@
         );
       }
       if (item.edited) tags.push(h("span", { class: "tag" }, "Edited by hand"));
+      if (item.preset === "large-print") tags.push(h("span", { class: "tag" }, "Large print"));
       const by = item.flag.spotter === "person" ? "Marked by a person." : `Flagged by ${item.flag.spotter || "Baitreel"}. ${item.flag.why}`;
       redraw(
         this.head,
