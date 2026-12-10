@@ -195,12 +195,15 @@ It scores:
 
 - **Flag spotting**, per tactic: precision (how many flags were right), recall
   (how many labeled moments were found) and F1, plus Cohen's kappa for
-  overall agreement.
+  overall agreement, line by line. A line that carries two tactics counts
+  as agreement when both sides share one of them.
 - **Redaction recall**: the share of hand-marked personal details that the
   bleeps fully cover. This is the number that matters most.
 
 The report numbers calls and calls labelers "Labeler A", so it names no one,
-and quotes in it are masked. Still read it before you share it.
+and quotes in it are masked: by Baitreel's own redactions, and by every
+detail anyone marked by hand, finished or not. Still read it before you
+share it.
 
 **Compare models and prompts.** Every spotter's answer is saved with the
 model and a fingerprint of its prompt, so earlier versions stay in the

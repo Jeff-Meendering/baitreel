@@ -11,6 +11,7 @@ are "Labeler A", and quotes are masked.
 
 from __future__ import annotations
 
+import re
 from html import escape
 from pathlib import Path
 
@@ -19,7 +20,8 @@ from .fieldguide import guide
 from .scoring import COVERED
 
 # Colors, as CSS variables with the light value as a fallback. Inside the page
-# the variables switch for dark mode; a standalone SVG file uses the fallback.
+# the variables switch for dark mode. The standalone SVG files get the plain
+# light colors (see ``standalone``), because only browsers understand var().
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]
 STATUS = {"covered": "#0ca30c", "partly": "#fab219", "missed": "#d03b3b"}
 INK, MUTED, GRID, AXIS = "#0b0b0b", "#898781", "#e1e0d9", "#c3c2b7"
@@ -28,6 +30,18 @@ FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
 
 def _var(name: str, fallback: str) -> str:
     return f"var(--{name}, {fallback})"
+
+
+CHART_FILES = ("spotters.svg", "tactics.svg", "redaction.svg")
+
+
+def standalone(svg: str) -> str:
+    """A chart for use outside the report: every ``var(--x, color)`` becomes its color.
+
+    Word, Keynote, Preview and most converters do not resolve CSS variables
+    and would draw every bar black.
+    """
+    return re.sub(r"var\(--[\w-]+,\s*([^)]+)\)", r"\1", svg)
 
 
 def _pct(value: float | None) -> str:
@@ -454,10 +468,10 @@ def write(evaluation: Evaluation, folder: Path) -> Path:
     """Write report.html, scores.json and charts/*.svg. Returns the page's path."""
     page, charts = build(evaluation)
     (folder / "charts").mkdir(parents=True, exist_ok=True)
-    for old in (folder / "charts").glob("*.svg"):
-        old.unlink()
+    for name in CHART_FILES:  # only our own: the folder may hold the person's files too
+        (folder / "charts" / name).unlink(missing_ok=True)
     for name, svg in charts.items():
-        (folder / "charts" / name).write_text(svg + "\n", encoding="utf-8")
+        (folder / "charts" / name).write_text(standalone(svg) + "\n", encoding="utf-8")
     (folder / "scores.json").write_text(evaluation.model_dump_json(indent=2) + "\n")
     path = folder / "report.html"
     path.write_text(page, encoding="utf-8")
