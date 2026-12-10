@@ -191,6 +191,35 @@ def run(
             wanted[old.spec.id] = len(drafts)
             drafts.append(mine)
 
+    # A keeper is a clip a person approved. It stays exactly as it is, whether
+    # or not this run drafted the same clip again, unless it would now play a
+    # detail that has since been redacted. Then it is taken back: its publish
+    # kit is removed and it is rebuilt, rendered and checked like a new draft.
+    for old in load_drafts(bait.id):
+        if old.status != "keeper":
+            continue
+        if not drafting.covers_more(drafting.in_window(old, redactions), old.redactions):
+            if old.spec.id in wanted:
+                drafts[wanted[old.spec.id]] = old
+            continue
+        shutil.rmtree(workspace.export_dir(bait.id, old.spec.id), ignore_errors=True)
+        report("Keepers", 1.0, f"{old.spec.id} taken back: it needs a new redaction")
+        card = cards.get(old.spec.tactic.id)
+        try:
+            if card is None:
+                raise drafting.WindowError("its card is gone")
+            again = drafting.rebuild(old, bait, transcript, redactions, card, limits=False)
+        except drafting.WindowError:
+            if old.spec.id not in wanted:  # nothing to put in its place: out of the queue
+                old.status, old.stage = "throwback", ""
+                workspace.save(workspace.catch_dir(bait.id, old.spec.id) / "draft.json", old)
+            continue
+        if old.spec.id in wanted:
+            drafts[wanted[old.spec.id]] = again
+        else:
+            wanted[old.spec.id] = len(drafts)
+            drafts.append(again)
+
     # Clear out drafts from an earlier run that this run did not choose again.
     # Keepers stay: a person approved those.
     for old in load_drafts(bait.id):
