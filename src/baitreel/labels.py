@@ -18,6 +18,7 @@ label file contains no personal details even though it marks where they are.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -70,8 +71,23 @@ class Labels(BaseModel):
     details: list[DetailMark] = Field(default_factory=list)
 
 
+class LabelsError(ValueError):
+    """Labels could not be opened as asked. The message is meant for the person."""
+
+
 def slug(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "labeler"
+    """A file name for a labeler.
+
+    Plain names become themselves ("Sam Tester" -> "sam-tester"). A name with
+    letters a file name cannot keep, or one that is too long, also gets a
+    short fingerprint, so two different people never share a file.
+    """
+    tidy = " ".join(name.lower().split())
+    base = re.sub(r"[^a-z0-9]+", "-", tidy).strip("-")[:40].strip("-")
+    if base and re.fullmatch(r"[a-z0-9 _-]{1,40}", tidy):
+        return base
+    mark = hashlib.sha256(tidy.encode()).hexdigest()[:6]
+    return f"{base or 'labeler'}-{mark}"
 
 
 def folder(bait_id: str) -> Path:
@@ -103,20 +119,45 @@ def tool_has_run(bait_id: str) -> bool:
 def open_labels(
     bait_id: str, labeler: str, transcript: Transcript, source: LabelSource = "page"
 ) -> Labels:
-    """Load this labeler's labels for a bait, or start new ones."""
+    """Load this labeler's labels for a bait, or start new ones.
+
+    Raises ``LabelsError`` rather than open someone else's labels: each
+    person's labels must stay their own, or they are not a second opinion.
+    """
+    labeler = " ".join(labeler.split())
+    if source != "demo-script" and slug(labeler) == slug(DEMO_LABELER):
+        raise LabelsError(
+            f'"{labeler}" is the name of the demo call\'s answer key. Use your own name.'
+        )
     path = path_for(bait_id, labeler)
     if path.exists():
-        return workspace.load(path, Labels)
+        found = workspace.load(path, Labels)
+        if found.labeler.lower() != labeler.lower():
+            raise LabelsError(
+                f'The name "{labeler}" is too close to another labeler\'s '
+                f"({path.name} is already theirs). Use a different name."
+            )
+        return found
     now = datetime.now(UTC)
     return Labels(
         bait_id=bait_id,
-        labeler=labeler.strip(),
+        labeler=labeler,
         source=source,
         tool_ran_first=tool_has_run(bait_id),
         transcript_model=transcript.model,
         created_at=now,
         updated_at=now,
     )
+
+
+def note_changed(labels: Labels) -> None:
+    """Call when labels are about to change. Keeps the blindness record honest.
+
+    Labels that change after Baitreel has spotted flags for the call may not
+    be blind, even if they were started before it ran.
+    """
+    if labels.source != "demo-script" and tool_has_run(labels.bait_id):
+        labels.tool_ran_first = True
 
 
 # --- Audacity label tracks --------------------------------------------------

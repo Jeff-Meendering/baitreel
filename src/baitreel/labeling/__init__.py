@@ -33,7 +33,7 @@ from pydantic import BaseModel, ValidationError
 
 from .. import audio, workspace
 from ..fieldguide import guide
-from ..labels import DETAIL_KINDS, DetailMark, Labels, TacticLabel
+from ..labels import DETAIL_KINDS, DetailMark, Labels, TacticLabel, note_changed
 from ..labels import save as save_labels
 from ..models import Bait, Transcript
 
@@ -42,6 +42,7 @@ FONTS = Path(__file__).parent.parent / "stage" / "fonts"
 # Formats every mainstream browser plays. Anything else is converted once.
 CHUNK = 2 << 20  # bytes sent per open-ended range request
 PLAYABLE = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".mp4": "audio/mp4"}
+MAX_BODY = 2_000_000  # bytes; a full day of labels is far smaller
 
 
 class LabelUpdate(BaseModel):
@@ -143,7 +144,11 @@ class LabelingServer:
         for flag in update.flags:
             if flag.tactic not in cards:
                 raise ValueError(f"{flag.tactic} is not in the Field Guide")
+        update.flags.sort(key=lambda f: (f.start, f.tactic))
+        update.details.sort(key=lambda d: d.start)
         with self.lock:
+            if update.flags != self.labels.flags or update.details != self.labels.details:
+                note_changed(self.labels)
             self.labels.flags = update.flags
             self.labels.details = update.details
             self.labels.finished = self.labels.finished or update.finished
@@ -210,9 +215,16 @@ class LabelingServer:
                     return self._send(404, b"Not found", "text/plain")
                 if not self.headers.get("Content-Type", "").startswith("application/json"):
                     return self._send(415, b"Expected JSON", "text/plain")
-                length = int(self.headers.get("Content-Length", "0"))
                 try:
-                    return self._json(server.update(self.rfile.read(min(length, 2_000_000))))
+                    length = int(self.headers.get("Content-Length", ""))
+                except ValueError:
+                    return self._send(HTTPStatus.LENGTH_REQUIRED, b"Length required", "text/plain")
+                if not 0 <= length <= MAX_BODY:
+                    return self._send(
+                        HTTPStatus.REQUEST_ENTITY_TOO_LARGE, b"Too large", "text/plain"
+                    )
+                try:
+                    return self._json(server.update(self.rfile.read(length)))
                 except (ValidationError, ValueError) as error:
                     return self._json({"error": str(error)}, HTTPStatus.BAD_REQUEST)
 

@@ -251,25 +251,36 @@ def label_command(
         if not Path(target).expanduser().is_file():
             raise _fail(f"{target} is neither a bait id nor a recording. Try: baitreel review")
         bait = _register(Path(target), credit, attest)
-    _heading(bait)
-    with _progress() as report:
-        # Transcribe only. Labeling before Baitreel spots anything keeps it blind.
-        transcript = pipeline.transcript_for(bait, speech_model, report=report)
-
+    # Ask the quick questions before the slow work, so a missing answer does
+    # not cost a transcription.
     if labeler is None:
         if not sys.stdin.isatty():
             raise _fail("Say who is labeling with --labeler YOUR_NAME.")
         labeler = Prompt.ask("Your name, so your labels are kept apart from anyone else's")
     if not labeler.strip():
         raise _fail("A labeler name is needed.")
-    mine = labels.open_labels(bait.id, labeler, transcript)
-
+    track: str | None = None
     if import_labels is not None:
         try:
-            text = import_labels.expanduser().read_text(encoding="utf-8")
-            mine.flags, mine.details = labels.read_label_track(text, field_guide(), transcript)
-        except (OSError, labels.LabelTrackError) as error:
+            track = import_labels.expanduser().read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            raise _fail(f"Could not read {import_labels}: {error}") from error
+
+    _heading(bait)
+    with _progress() as report:
+        # Transcribe only. Labeling before Baitreel spots anything keeps it blind.
+        transcript = pipeline.transcript_for(bait, speech_model, report=report)
+    try:
+        mine = labels.open_labels(bait.id, labeler, transcript)
+    except labels.LabelsError as error:
+        raise _fail(str(error)) from error
+
+    if track is not None:
+        try:
+            mine.flags, mine.details = labels.read_label_track(track, field_guide(), transcript)
+        except labels.LabelTrackError as error:
             raise _fail(str(error)) from error
+        labels.note_changed(mine)
         mine.source, mine.finished = "audacity", True
         path = labels.save(mine)
         console.print(
@@ -291,7 +302,7 @@ def label_command(
         "[dim]It runs only on this computer. Press Finish on the page when you are done, "
         "or Ctrl+C here to stop. Your labels are saved as you go.[/]"
     )
-    if browser:
+    if browser and sys.stdin.isatty():  # no keyboard, no person: do not pop a window open
         webbrowser.open(server.url)
     try:
         server.serve()

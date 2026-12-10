@@ -1,6 +1,7 @@
 """The labeling page's server: blind, local only, and saving as it goes."""
 
 import json
+import socket
 import threading
 
 import httpx
@@ -96,3 +97,27 @@ def test_audio_supports_seeking(server):
     assert part.headers["content-range"] == f"bytes 10-19/{256 * 40}"
     tail = httpx.get(server.url + "audio", headers={"Range": "bytes=-4"})
     assert tail.content == bytes(range(252, 256))
+
+
+def test_a_bad_content_length_gets_an_answer_not_a_crash(server):
+    # Sent by hand: a well-behaved client refuses to send these at all.
+    for bad, status in (("abc", 411), ("-1", 413), ("99999999", 413)):
+        request = (
+            f"PUT /{server.token}/api/labels HTTP/1.1\r\nHost: 127.0.0.1:{server.port}\r\n"
+            f"Content-Type: application/json\r\nContent-Length: {bad}\r\n\r\n"
+        )
+        with socket.create_connection(("127.0.0.1", server.port), timeout=5) as connection:
+            connection.sendall(request.encode())
+            answer = connection.recv(200).decode()
+        assert answer.split()[1] == str(status), (bad, answer)
+
+
+def test_changing_labels_after_the_tool_ran_is_recorded(server):
+    server.labels.tool_ran_first = False  # as if labeling began before the tool ran
+    url = f"{server.url}api/labels"
+    same = {"flags": [], "details": []}
+    assert httpx.put(url, json=same).status_code == 200
+    assert server.labels.tool_ran_first is False  # saving without a change is not a change
+    changed = {"flags": [{"tactic": "the-hush", "start": 2.0, "end": 4.0}], "details": []}
+    assert httpx.put(url, json=changed).status_code == 200
+    assert server.labels.tool_ran_first is True
