@@ -7,6 +7,10 @@ more false alarms than a language model does.
 
 from __future__ import annotations
 
+import hashlib
+import inspect
+from pathlib import Path
+
 from ..fieldguide import Tactic
 from ..models import Flag
 from . import Line, cue_matches
@@ -35,3 +39,16 @@ def spot(lines: list[Line], guide: dict[str, Tactic]) -> list[Flag]:
                 )
             )
     return flags
+
+
+def version(guide: dict[str, Tactic]) -> str:
+    """A fingerprint of this spotter's rules.
+
+    It covers this file, every card's cue patterns, and the shared code that
+    decides what counts as a match, so a change to any of them makes a new
+    version instead of quietly reusing old results.
+    """
+    cues = "\n".join(f"{t.id}: {' | '.join(t.cues)}" for t in guide.values())
+    matching = inspect.getsource(cue_matches) + inspect.getsource(Tactic.patterns)
+    text = Path(__file__).read_text(encoding="utf-8") + cues + matching
+    return hashlib.sha256(text.encode()).hexdigest()[:8]
