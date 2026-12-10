@@ -94,3 +94,73 @@ def test_redaction_times_cover_the_words_with_padding():
 def test_name_finder_model_catches_a_name_without_context():
     line = make_line(0, 0.0, "Yesterday I had lunch with Margaret Dolan near the park.")
     assert "[name]" in masked_text(line, find_redactions([line], use_names=True))
+
+
+# --- A person's corrections -----------------------------------------------------
+
+
+def _call():
+    from tests.conftest import make_transcript
+
+    return make_transcript(
+        "My grandson Tobias lives nearby",
+        "Call me back on 4 1 5 5 5 5 0 1 4 2 please",
+    )
+
+
+def test_a_hand_made_redaction_is_padded_like_an_automatic_one():
+    from baitreel.redact import PAD_AFTER, PAD_BEFORE, manual
+
+    line = _call().segments[0]
+    made = manual(line, 2, 2, "name")
+    assert made.original == "Tobias" and made.source == "manual" and made.key == "0:2-2"
+    assert made.start == pytest.approx(line.words[2].start - PAD_BEFORE)
+    assert made.end == pytest.approx(line.words[2].end + PAD_AFTER)
+    with pytest.raises(ValueError):
+        manual(line, 3, 9, "name")
+
+
+def test_edits_add_what_the_rules_missed_and_drop_only_what_a_person_removed():
+    from baitreel.models import RedactionEdits
+    from baitreel.redact import apply_edits, manual
+
+    call = _call()
+    found = find_redactions(call.segments, use_names=False)
+    assert [r.kind for r in found] == ["number"]  # the rules miss the name without the model
+    number = found[0]
+
+    name = manual(call.segments[0], 2, 2, "name")
+    both = apply_edits(found, RedactionEdits(added=[name]), call.segments)
+    assert [(r.kind, r.source) for r in both] == [("name", "manual"), ("number", "rule")]
+
+    removed = apply_edits(found, RedactionEdits(removed=[number.key]), call.segments)
+    assert removed == []
+    # A removal names exact words. If the rules find different words, it no longer applies.
+    assert apply_edits(found, RedactionEdits(removed=["1:4-9"]), call.segments) == found
+    assert apply_edits(found, None, call.segments) == found
+
+
+def test_a_hand_made_redaction_never_shrinks_an_automatic_one():
+    from baitreel.models import RedactionEdits
+    from baitreel.redact import apply_edits, manual
+
+    call = _call()
+    found = find_redactions(call.segments, use_names=False)
+    number = found[0]
+    # A person marks only the first two digits, plus the word before them.
+    partial = manual(call.segments[1], number.first_word - 1, number.first_word + 1, "number")
+    (merged,) = apply_edits(found, RedactionEdits(added=[partial]), call.segments)
+    assert merged.first_word == number.first_word - 1
+    assert merged.last_word == number.last_word  # still covers every digit
+    assert merged.source == "manual"
+
+
+def test_a_hand_made_redaction_for_words_that_no_longer_exist_is_ignored():
+    from baitreel.models import RedactionEdits
+    from baitreel.redact import apply_edits, manual
+    from tests.conftest import make_transcript
+
+    call = _call()
+    stale = manual(call.segments[0], 4, 4, "name")
+    shorter = make_transcript("My grandson", "Call me back")
+    assert apply_edits([], RedactionEdits(added=[stale]), shorter.segments) == []
