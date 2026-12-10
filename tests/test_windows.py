@@ -176,3 +176,42 @@ def test_an_old_draft_at_the_very_end_of_the_recording_keeps_its_last_word(bait)
         words(draft.rebuild(old, bait, call, [], GUIDE["the-safe-account"]).spec.replay_cards)[-1]
         == "account"
     )
+
+
+# --- Large print ----------------------------------------------------------------
+
+
+def test_large_print_shows_fewer_words_at_once_and_lingers_longer(bait):
+    call = make_transcript(
+        "Hello dear who is this calling so early in the morning today",
+        "We have detected a suspicious charge on your account and you must act in the next "
+        "ten minutes or it will be frozen for good",
+    )
+    line = call.segments[1]
+    flag = Flag(
+        id="the-ticking-clock@1", tactic="the-ticking-clock", first_segment=1, last_segment=1,
+        start=line.start, end=line.end, quote=line.text, spotter="test",
+    )  # fmt: skip
+    card = GUIDE["the-ticking-clock"]
+    standard = draft.build(bait, call, [], flag, card, 1)
+    large = draft.build(bait, call, [], flag, card, 1, preset="large-print")
+
+    assert standard.spec.preset == "standard" and large.spec.preset == "large-print"
+    longest = max(len(c.words) for c in standard.spec.cards)
+    assert 12 <= longest <= 14  # 12, plus up to 2 not left stranded on a card of their own
+    assert max(len(c.words) for c in large.spec.cards) <= 9  # 7, likewise
+    assert len(large.spec.cards) > len(standard.spec.cards)
+    assert words(large.spec.cards) == words(standard.spec.cards)  # the same words, split smaller
+
+    def beat(item, name):
+        found = next(b for b in item.spec.beats if b.name == name)
+        return found.end - found.start
+
+    assert beat(large, "play") == beat(standard, "play")  # the recording is not slowed down
+    for name in ("flag", "counter", "credit"):
+        assert beat(large, name) > beat(standard, name)
+    assert large.spec.tactic == standard.spec.tactic  # the advice is the same card
+
+    # Rebuilding keeps the preset unless a new one is asked for.
+    assert draft.rebuild(large, bait, call, [], card).spec == large.spec
+    assert draft.rebuild(large, bait, call, [], card, preset="standard").spec == standard.spec

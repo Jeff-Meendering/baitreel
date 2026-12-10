@@ -339,3 +339,53 @@ footer {
   letter-spacing: 0.04em;
   color: var(--muted);
 }
+
+/* --- Large print -----------------------------------------------------------
+   For older viewers and small screens. Everything a viewer has to read gets
+   bigger. Captions hold fewer words at a time (draft.py sends shorter cards),
+   and the advice card starts higher so the larger text still clears the part
+   of the frame that apps cover. Its size is fitted in stage.js. */
+
+#stage[data-preset="large-print"] .card {
+  font-size: 110px;
+  line-height: 1.2;
+}
+
+#stage[data-preset="large-print"] .speaker {
+  font-size: 44px;
+}
+
+#stage[data-preset="large-print"] #calltime {
+  font-size: 30px; /* as big as stays on one line for the longest wording */
+}
+
+#stage[data-preset="large-print"] #stamp-label {
+  font-size: 48px;
+}
+
+#stage[data-preset="large-print"] #counter {
+  top: 560px;
+}
+
+#stage[data-preset="large-print"] .counter-head {
+  padding: 26px 44px 20px;
+  font-size: 76px;
+}
+
+#stage[data-preset="large-print"] #counter-body {
+  padding: 36px 44px 0;
+  line-height: 1.2;
+}
+
+#stage[data-preset="large-print"] #counter-source {
+  padding: 28px 44px 0;
+  font-size: 36px;
+}
+
+#stage[data-preset="large-print"] .credit-note {
+  font-size: 50px;
+}
+
+#stage[data-preset="large-print"] footer {
+  font-size: 34px;
+}

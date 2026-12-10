@@ -74,9 +74,29 @@
     $("credit-name").textContent = spec.credit;
     $("byline").textContent = `Recording: ${spec.credit}`;
 
+    // The preset changes sizes in stage.css. "large-print" is for older
+    // viewers and small screens: bigger text, and the clip itself is paced
+    // more slowly (see draft.py).
+    $("stage").dataset.preset = spec.preset || "standard";
+
     await document.fonts.ready;
     fitStamp();
+    fitCounter();
     return true;
+  }
+
+  /** In large print, make the advice as big as fits above the part apps cover. */
+  function fitCounter() {
+    const body = $("counter-body");
+    body.style.fontSize = "";
+    if ($("stage").dataset.preset !== "large-print") return;
+    const card = $("counter");
+    let size = 84;
+    body.style.fontSize = `${size}px`;
+    while (size > 62 && card.offsetTop + card.offsetHeight > 1510) { // clear of the byline
+      size -= 2;
+      body.style.fontSize = `${size}px`;
+    }
   }
 
   /** The scrolling waveform: what was just said on the left, what is coming on the right. */

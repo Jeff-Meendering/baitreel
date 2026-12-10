@@ -37,6 +37,7 @@ from ..models import (
     Bait,
     Draft,
     Flag,
+    Preset,
     Redaction,
     RedactionEdits,
     RedactionKind,
@@ -257,6 +258,7 @@ class Room:
             "id": draft.spec.id,
             "status": draft.status,
             "edited": draft.edited,
+            "preset": draft.spec.preset,
             "tactic": self._card(card)
             if card
             else {"id": draft.spec.tactic.id, "name": draft.spec.tactic.name},
@@ -445,9 +447,14 @@ class Room:
             self.jobs.submit(loaded.bait.id, new.spec.id)
 
     def edit(
-        self, bait_id: str, clip_id: str, window: Window | None = None, tactic: str | None = None
+        self,
+        bait_id: str,
+        clip_id: str,
+        window: Window | None = None,
+        tactic: str | None = None,
+        preset: Preset | None = None,
     ) -> dict:
-        """Trim a clip, or give it a different Field Guide card."""
+        """Trim a clip, give it a different Field Guide card, or change its text size."""
         with self.lock:
             loaded = self.load(bait_id)
             old = self._draft(bait_id, clip_id)
@@ -462,8 +469,9 @@ class Room:
                 speakers = {**loaded.speakers, **speakers}
             try:
                 new = drafting.rebuild(
-                    old, loaded.bait, loaded.transcript, loaded.redactions, card, window, speakers
-                )
+                    old, loaded.bait, loaded.transcript, loaded.redactions, card, window, speakers,
+                    preset=preset,
+                )  # fmt: skip
             except drafting.WindowError as error:
                 raise Refused(str(error), 400) from error
             new.edited = True

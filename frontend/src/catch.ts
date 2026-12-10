@@ -3,6 +3,7 @@
 import type { Catch } from "./api";
 import { CardPicker } from "./card";
 import { Decision } from "./decide";
+import { PrintSize } from "./print";
 import { clipNumber, clock, h, redraw } from "./dom";
 import type { Room } from "./room";
 import { Trim } from "./trim";
@@ -13,8 +14,10 @@ export class CatchView {
   private readonly head = h("header", { class: "catch-head" });
   private readonly trim: Trim;
   private readonly cards: CardPicker;
+  private readonly print: PrintSize;
   private readonly trimBox: HTMLDetailsElement;
   private readonly cardBox: HTMLDetailsElement;
+  private readonly printBox: HTMLDetailsElement;
   private readonly locked = h("p", { class: "hint", hidden: true }, "Put this catch back in the queue to change it.");
   private headKey = "";
 
@@ -34,13 +37,28 @@ export class CatchView {
       h("summary", { "data-fk": "open-card" }, "Change the Field Guide card"),
       this.cards.root,
     );
+    this.print = new PrintSize(room);
+    this.printBox = h(
+      "details",
+      { class: "edit" },
+      h("summary", { "data-fk": "open-print" }, "Change the text size"),
+      this.print.root,
+    );
     // An editor is only drawn while it is open.
     this.trimBox.addEventListener("toggle", () => this.editors());
     this.cardBox.addEventListener("toggle", () => this.editors());
+    this.printBox.addEventListener("toggle", () => this.editors());
     this.root.append(
       this.head,
       this.decision.root,
-      h("section", { class: "editing", "aria-label": "Edit this catch" }, this.locked, this.trimBox, this.cardBox),
+      h(
+        "section",
+        { class: "editing", "aria-label": "Edit this catch" },
+        this.locked,
+        this.trimBox,
+        this.cardBox,
+        this.printBox,
+      ),
     );
   }
 
@@ -56,11 +74,12 @@ export class CatchView {
     if (item === null) return;
     if (this.trimBox.open) this.trim.show(item);
     if (this.cardBox.open) this.cards.show(item);
+    if (this.printBox.open) this.print.show(item);
   }
 
   private drawHead(item: Catch): void {
     const { bait } = this.room.detail;
-    const key = JSON.stringify([item.id, item.tactic, item.card_status, item.edited, item.play_start, item.play_end, item.duration]);
+    const key = JSON.stringify([item.id, item.tactic, item.card_status, item.edited, item.preset, item.play_start, item.play_end, item.duration]);
     if (key === this.headKey) return;
     this.headKey = key;
     const tags: HTMLElement[] = [];
@@ -77,6 +96,7 @@ export class CatchView {
       );
     }
     if (item.edited) tags.push(h("span", { class: "tag" }, "Edited by hand"));
+    if (item.preset === "large-print") tags.push(h("span", { class: "tag" }, "Large print"));
     const by =
       item.flag.spotter === "person"
         ? "Marked by a person."

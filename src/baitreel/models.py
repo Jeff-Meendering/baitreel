@@ -13,6 +13,9 @@ from pydantic import BaseModel, Field
 
 Speaker = Literal["scammer", "target", "unknown"]
 SourceKind = Literal["real", "scripted-demo"]
+# How a clip is laid out and paced. "large-print" has bigger text, fewer words
+# on screen at once and longer pauses, for older viewers and small screens.
+Preset = Literal["standard", "large-print"]
 
 
 # --- Intake -----------------------------------------------------------------
@@ -200,6 +203,7 @@ class ClipSpec(BaseModel):
     fps: int = 30
     width: int = 1080
     height: int = 1920
+    preset: Preset = "standard"
     duration: float
     beats: list[Beat]
     cards: list[CaptionCard]  # captions for the play beat
@@ -315,6 +319,7 @@ class Passport(BaseModel):
     leak_check: Literal["passed", "dismissed", "not run"] = "not run"
     leak_findings_dismissed: int = 0
     edited_by_hand: bool = False
+    preset: Preset = "standard"
     approved_in: Literal["terminal", "web app"] = "terminal"
     approved_by: str
     approved_at: datetime
