@@ -1,0 +1,27 @@
+1
+00:00:00,200 --> 00:00:02,213
+Can you hear me? Hello?
+
+2
+00:00:02,312 --> 00:00:05,450
+Please hold while I transfer your call.
+
+3
+00:00:05,550 --> 00:00:07,356
+What? Wait a minute!
+
+4
+00:00:07,456 --> 00:00:10,916
+Thank you for holding. How may I help you?
+
+5
+00:00:11,015 --> 00:00:12,122
+Are you a robot?
+
+6
+00:00:12,221 --> 00:00:14,597
+Let me transfer you to a human.
+
+7
+00:00:14,697 --> 00:00:16,534
+No! Not again!

@@ -1,0 +1,23 @@
+1
+00:00:00,200 --> 00:00:02,607
+Please open a window on your computer.
+
+2
+00:00:02,707 --> 00:00:05,282
+Just a second. It's stuck.
+
+3
+00:00:05,381 --> 00:00:07,118
+What do you mean it's stuck?
+
+4
+00:00:07,218 --> 00:00:09,592
+I painted it shut last summer.
+
+5
+00:00:09,692 --> 00:00:13,034
+No! Stop! Do not open a real window!
+
+6
+00:00:13,134 --> 00:00:16,008
+Too late. Now the cat's outside.

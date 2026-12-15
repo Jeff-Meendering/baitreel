@@ -7,7 +7,7 @@ has. This is how we treat each other, and them.
 ## Where this applies
 
 Everywhere the project lives: issues, pull requests, review comments, commit
-messages, the documentation, the Field Guide, and the examples and clips
+messages, the documentation, and the examples and clips
 made for the project.
 
 ## What we ask
@@ -40,7 +40,7 @@ made for the project.
   nationality, accent, language, race, religion, age, gender, disability or
   appearance. A scam is something a person does. It is not where a person
   is from or how they sound.
-- **Encouraging harm.** This is a teaching project. It is not a place to
+- **Encouraging harm.** Do not use this project to
   plan revenge on anyone.
 
 ## Reporting a problem

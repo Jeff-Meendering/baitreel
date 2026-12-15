@@ -1,0 +1,23 @@
+1
+00:00:00,200 --> 00:00:02,171
+You have to buy a gift card.
+
+2
+00:00:02,271 --> 00:00:04,293
+Is it somebody's birthday?
+
+3
+00:00:04,392 --> 00:00:07,751
+No, no, listen to me. Go to the store!
+
+4
+00:00:07,851 --> 00:00:09,846
+Should I get you a cake too?
+
+5
+00:00:09,946 --> 00:00:11,586
+Are you wasting my time?
+
+6
+00:00:11,686 --> 00:00:14,127
+Do you prefer chocolate or vanilla?

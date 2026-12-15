@@ -1,54 +1,55 @@
-name: CI
+name: Desktop
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    env:
+      GGML_NATIVE: "OFF"
+      WHISPER_DONT_GENERATE_BINDINGS: "1"
     steps:
       - uses: actions/checkout@v4
-
-      # Runs first and needs nothing installed: no recordings, no secrets.
-      - name: Repository hygiene
-        run: python3 scripts/check_repo_hygiene.py
-
-      - uses: astral-sh/setup-uv@v5
-
-      - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
-
-      - name: Install Baitreel
-        run: uv sync
-
-      - name: Install the headless browser used for rendering
-        run: uv run playwright install --with-deps chromium
-
-      - name: Lint
-        run: |
-          uv run ruff check .
-          uv run ruff format --check .
-
-      - name: Field Guide
-        run: uv run baitreel guide --check
-
-      # The Cutting Room's page is built from frontend/ and the result is
-      # committed. This fails if someone changed one without the other.
-      - uses: actions/setup-node@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Cutting Room page
-        working-directory: frontend
+          components: rustfmt, clippy
+      - if: runner.os == 'Linux'
         run: |
-          npm ci
-          npm run check
-          npm run build
-          git diff --exit-code -- ../src/baitreel/web/static
-
-      - name: Tests
-        run: uv run pytest
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libgtk-3-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - shell: bash
+        run: sh packaging/runtime.sh
+      - run: cargo test --locked -- --include-ignored
+        env:
+          BAITREEL_TEST_MODEL: "1"
+      - run: cargo build --locked --release
+      - if: runner.os == 'macOS'
+        run: sh packaging/macos.sh
+      - if: runner.os == 'Windows'
+        run: |
+          New-Item -ItemType Directory -Path dist
+          Compress-Archive -Path target/release/baitreel.exe,target/release/runtime,LICENSE,assets/AtkinsonHyperlegible-OFL.txt -DestinationPath dist/Baitreel-Windows.zip
+      - if: runner.os == 'Linux'
+        run: |
+          mkdir dist
+          tar -czf dist/Baitreel-Linux.tar.gz LICENSE assets/AtkinsonHyperlegible-OFL.txt -C target/release baitreel runtime
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Baitreel-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+          if-no-files-found: error

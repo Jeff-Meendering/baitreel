@@ -1,0 +1,11 @@
+Baitreel runs FFmpeg as a separate program. FFmpeg is copyright the FFmpeg
+developers. See GPL-3.0.txt and FFmpeg-build.txt for the license and exact
+build configuration. Run ffmpeg -L for the binary's own license notice.
+
+Source and build references
+https://ffmpeg.org/releases/
+https://github.com/imageio/imageio-ffmpeg/blob/v0.8.2/tools/ffmpeg-sources.json
+https://github.com/BtbN/FFmpeg-Builds
+https://www.gyan.dev/ffmpeg/builds/
+https://www.osxexperts.net/
+https://evermeet.cx/ffmpeg/
